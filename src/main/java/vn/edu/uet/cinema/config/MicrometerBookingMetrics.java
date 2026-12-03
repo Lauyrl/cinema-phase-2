@@ -16,8 +16,8 @@ class MicrometerBookingMetrics implements BookingMetrics {
 
     MicrometerBookingMetrics(MeterRegistry registry) {
         this.registry = registry;
-        this.created = Counter.builder("cinema.bookings.created")
-                .description("Number of pending bookings created")
+        this.created = Counter.builder("cinema.bookings.placed")
+                .description("Number of pending bookings placed")
                 .register(registry);
         this.seatsBooked = Counter.builder("cinema.bookings.seats.booked")
                 .description("Total seats placed in pending bookings")

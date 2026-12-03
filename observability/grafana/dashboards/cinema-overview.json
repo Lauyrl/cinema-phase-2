@@ -117,8 +117,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(cinema_bookings_created_total{job=\"cinema-api\"}[1m])",
-          "legendFormat": "created"
+          "expr": "rate(cinema_bookings_placed_total{job=\"cinema-api\"}[1m])",
+          "legendFormat": "placed"
         },
         {
           "refId": "B",
