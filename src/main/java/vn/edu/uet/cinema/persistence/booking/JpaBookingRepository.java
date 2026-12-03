@@ -2,12 +2,18 @@ package vn.edu.uet.cinema.persistence.booking;
 
 import static vn.edu.uet.cinema.persistence.ConstraintViolations.hasConstraint;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.Page;
@@ -27,12 +33,26 @@ import vn.edu.uet.cinema.business.booking.SeatsTakenException;
 @Repository
 class JpaBookingRepository implements BookingRepository {
 
+        private static final Logger log = LoggerFactory.getLogger(JpaBookingRepository.class);
+
         private final BookingEntityRepository jpa;
         private final TransactionOperations transaction;
+        private final Counter deadlockRetries;
 
         JpaBookingRepository(BookingEntityRepository jpa, TransactionOperations transaction) {
+                this(jpa, transaction, null);
+        }
+
+        @Autowired
+        JpaBookingRepository(BookingEntityRepository jpa, TransactionOperations transaction,
+                        ObjectProvider<MeterRegistry> meterRegistry) {
                 this.jpa = jpa;
                 this.transaction = transaction;
+                MeterRegistry registry = meterRegistry == null ? null : meterRegistry.getIfAvailable();
+                this.deadlockRetries = registry == null ? null
+                        : Counter.builder("cinema.bookings.deadlock.retries")
+                                .description("Number of deadlock retry attempts during booking insertion")
+                                .register(registry);
         }
 
         @Override
@@ -73,9 +93,16 @@ class JpaBookingRepository implements BookingRepository {
                         return insert(booking, now);
                 } catch (PessimisticLockingFailureException deadlock) {
                         // Overlapping lapsed-Hold deletes can deadlock even when the two Bookings want different Seats.
+                        if (deadlockRetries != null) {
+                                deadlockRetries.increment();
+                        }
+                        log.warn("Booking insert hit lock/deadlock for showtimeId={}, retrying once",
+                                booking.showtimeId());
                         try {
                                 return insert(booking, now);
                         } catch (PessimisticLockingFailureException again) {
+                                log.warn("Booking insert retry failed due to lock/deadlock for showtimeId={}",
+                                        booking.showtimeId());
                                 throw new ConflictException("Seats are being booked by others right now, try again");
                         }
                 }
