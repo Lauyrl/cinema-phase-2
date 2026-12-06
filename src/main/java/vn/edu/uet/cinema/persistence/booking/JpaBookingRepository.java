@@ -89,8 +89,13 @@ class JpaBookingRepository implements BookingRepository {
         /** Not {@code @Transactional}: each attempt runs in its own transaction, so a deadlock loser can retry. */
         @Override
         public Booking saveNew(Booking booking, Instant now) {
+                List<UUID> seatIds = booking.seats().stream().map(BookedSeat::seatId).toList();
+                List<UUID> taken = takenSeatsInOrder(booking.showtimeId(), seatIds, now);
+                if (!taken.isEmpty()) {
+                        throw new SeatsTakenException(taken);
+                }
                 try {
-                        return insert(booking, now);
+                        return insert(booking, seatIds, now);
                 } catch (PessimisticLockingFailureException deadlock) {
                         // Overlapping lapsed-Hold deletes can deadlock even when the two Bookings want different Seats.
                         if (deadlockRetries != null) {
@@ -99,7 +104,7 @@ class JpaBookingRepository implements BookingRepository {
                         log.warn("Booking insert hit lock/deadlock for showtimeId={}, retrying once",
                                 booking.showtimeId());
                         try {
-                                return insert(booking, now);
+                                return insert(booking, seatIds, now);
                         } catch (PessimisticLockingFailureException again) {
                                 log.warn("Booking insert retry failed due to lock/deadlock for showtimeId={}",
                                         booking.showtimeId());
@@ -108,14 +113,14 @@ class JpaBookingRepository implements BookingRepository {
                 }
         }
 
-        private Booking insert(Booking booking, Instant now) {
-                List<UUID> seatIds = booking.seats().stream().map(BookedSeat::seatId).toList();
+        private Booking insert(Booking booking, List<UUID> seatIds, Instant now) {
                 try {
                         return transaction.execute(status -> {
                                 if ("CANCELLED".equals(jpa.lockShowtimeStatus(booking.showtimeId()))) {
                                         throw new ConflictException("Showtime is Cancelled");
                                 }
-                                jpa.deleteLapsedHolds(booking.customerId(), booking.showtimeId(), seatIds, now);
+                                jpa.deleteCustomerLapsedPending(booking.customerId(), now);
+                                jpa.deleteSeatLapsedHolds(booking.showtimeId(), seatIds, now);
                                 return jpa.saveAndFlush(BookingEntity.from(booking)).toBooking();
                         });
                 } catch (DataIntegrityViolationException e) {
@@ -123,9 +128,7 @@ class JpaBookingRepository implements BookingRepository {
                         if (hasConstraint(e, "uq_booked_seat_showtime_seat")) {
                                 // Rolled back by now, so the winner's Seats are visible to a fresh read. If the winner was abandoned
                                 // in between, the list is empty: the Seats are free again and the client can simply retry.
-                                Set<UUID> occupied = jpa.findOccupiedSeats(booking.showtimeId(), now).stream()
-                                        .map(BookingEntityRepository.OccupiedSeat::getSeatId).collect(Collectors.toSet());
-                                throw new SeatsTakenException(seatIds.stream().filter(occupied::contains).toList());
+                                throw new SeatsTakenException(takenSeatsInOrder(booking.showtimeId(), seatIds, now));
                         }
                         if (hasConstraint(e, "uq_booking_customer_pending")) {
                                 throw new ConflictException("Customer already has a Pending Booking");
@@ -135,6 +138,14 @@ class JpaBookingRepository implements BookingRepository {
                         }
                         throw e;
                 }
+        }
+
+        private List<UUID> takenSeatsInOrder(UUID showtimeId, List<UUID> seatIds, Instant now) {
+                Set<UUID> taken = Set.copyOf(jpa.findTakenSeatIds(showtimeId, seatIds, now));
+                if (taken.isEmpty()) {
+                        return List.of();
+                }
+                return seatIds.stream().filter(taken::contains).toList();
         }
 
         @Override

@@ -42,20 +42,45 @@ interface BookingEntityRepository extends JpaRepository<BookingEntity, UUID> {
         @Query(nativeQuery = true, value = "select status from showtime where id = :showtimeId for share")
         String lockShowtimeStatus(UUID showtimeId);
 
-        /** Lapsed Holds on these Seats, and the Customer's own lapsed one. booked_seat rows go by ON DELETE CASCADE. */
+        /** Lapsed Hold for the Customer, deleted separately so PostgreSQL can use customer index. */
         @Modifying
         @Query(nativeQuery = true, value = """
-                delete from booking b where b.status = 'PENDING' and b.expires_at <= :now
-                and (b.customer_id = :customerId or b.id in (select s.booking_id from booked_seat s
-                        where s.showtime_id = :showtimeId and s.seat_id in (:seatIds)))
+                delete from booking where customer_id = :customerId and status = 'PENDING' and expires_at <= :now
                 """)
-        void deleteLapsedHolds(UUID customerId, UUID showtimeId, Collection<UUID> seatIds, Instant now);
+        void deleteCustomerLapsedPending(UUID customerId, Instant now);
+
+        /** Lapsed Holds on the requested Seats in this Showtime; booked_seat rows go by ON DELETE CASCADE. */
+        @Modifying
+        @Query(nativeQuery = true, value = """
+                delete from booking b
+                where b.showtime_id = :showtimeId
+                  and b.status = 'PENDING'
+                  and b.expires_at <= :now
+                  and b.id in (
+                        select s.booking_id from booked_seat s
+                        where s.showtime_id = :showtimeId and s.seat_id in (:seatIds)
+                  )
+                """)
+        void deleteSeatLapsedHolds(UUID showtimeId, Collection<UUID> seatIds, Instant now);
 
         @Query(nativeQuery = true, value = """
-                select s.seat_id as seatId, b.status as status from booking b join booked_seat s on s.booking_id = b.id
-                where b.showtime_id = :showtimeId and (b.status = 'CONFIRMED' or b.expires_at > :now)
+                select s.seat_id as seatId, b.status as status
+                from booked_seat s
+                join booking b on b.id = s.booking_id and b.showtime_id = s.showtime_id
+                where s.showtime_id = :showtimeId
+                  and (b.status = 'CONFIRMED' or (b.status = 'PENDING' and b.expires_at > :now))
                 """)
         List<OccupiedSeat> findOccupiedSeats(UUID showtimeId, Instant now);
+
+        @Query(nativeQuery = true, value = """
+                select s.seat_id
+                from booked_seat s
+                join booking b on b.id = s.booking_id and b.showtime_id = s.showtime_id
+                where s.showtime_id = :showtimeId
+                  and s.seat_id in (:seatIds)
+                  and (b.status = 'CONFIRMED' or (b.status = 'PENDING' and b.expires_at > :now))
+                """)
+        List<UUID> findTakenSeatIds(UUID showtimeId, Collection<UUID> seatIds, Instant now);
 
         interface OccupiedSeat {
 
