@@ -82,10 +82,40 @@ interface BookingEntityRepository extends JpaRepository<BookingEntity, UUID> {
                 """)
         List<UUID> findTakenSeatIds(UUID showtimeId, Collection<UUID> seatIds, Instant now);
 
+        /** Acquires transaction-scoped PostgreSQL advisory locks on (showtimeId, seatId) in deterministic order. */
+        @Query(nativeQuery = true, value = """
+                with ordered as materialized (
+                    select s.id from seat s where s.id in (:seatIds) order by s.id
+                )
+                select count(*) from (
+                    select pg_advisory_xact_lock(
+                        hashtextextended(cast(:showtimeId as text) || ':' || cast(ordered.id as text), 0)
+                    ) from ordered
+                ) locked
+                """)
+        long lockShowtimeSeats(UUID showtimeId, Collection<UUID> seatIds);
+
+        @Query(nativeQuery = true, value = "select status as status, version as version from showtime where id = :showtimeId")
+        ShowtimeState findShowtimeState(UUID showtimeId);
+
+        @Modifying
+        @Query(nativeQuery = true, value = """
+                update showtime set version = version + 1
+                where id = :showtimeId and status = 'SCHEDULED' and version = :expectedVersion
+                """)
+        int bumpShowtimeVersion(UUID showtimeId, long expectedVersion);
+
         interface OccupiedSeat {
 
                 UUID getSeatId();
 
                 String getStatus();
+        }
+
+        interface ShowtimeState {
+
+                String getStatus();
+
+                long getVersion();
         }
 }

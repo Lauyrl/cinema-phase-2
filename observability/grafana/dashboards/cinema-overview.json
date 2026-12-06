@@ -152,6 +152,16 @@
           "refId": "B",
           "expr": "rate(cinema_bookings_deadlock_retries_total{job=\"cinema-api\"}[1m])",
           "legendFormat": "deadlock_retries"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(cinema_bookings_fastpath_rejected_total{job=\"cinema-api\"}[1m])",
+          "legendFormat": "fastpath_rejected"
+        },
+        {
+          "refId": "D",
+          "expr": "sum by (strategy, reason) (rate(cinema_bookings_contention_retries_total{job=\"cinema-api\"}[1m]))",
+          "legendFormat": "{{strategy}} {{reason}}"
         }
       ],
       "fieldConfig": {
