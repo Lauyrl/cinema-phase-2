@@ -24,6 +24,12 @@ app:
     password: ${ADMIN_PASSWORD}
   jwt:
     secret: ${JWT_SECRET}
+  booking:
+    contention-strategy: ${BOOKING_CONTENTION_STRATEGY:PESSIMISTIC_LOCK}
+    optimistic-max-retries: ${BOOKING_OPTIMISTIC_MAX_RETRIES:3}
+    queue-stripes: ${BOOKING_QUEUE_STRIPES:64}
+    queue-capacity: ${BOOKING_QUEUE_CAPACITY:256}
+    queue-timeout: ${BOOKING_QUEUE_TIMEOUT:2s}
 
 management:
   endpoints:
