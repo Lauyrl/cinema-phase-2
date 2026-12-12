@@ -24,6 +24,8 @@ app:
     password: ${ADMIN_PASSWORD}
   jwt:
     secret: ${JWT_SECRET}
+    access-ttl: ${JWT_ACCESS_TTL:PT15M}
+    refresh-ttl: ${JWT_REFRESH_TTL:P7D}
   booking:
     contention-strategy: ${BOOKING_CONTENTION_STRATEGY:PESSIMISTIC_LOCK}
     optimistic-max-retries: ${BOOKING_OPTIMISTIC_MAX_RETRIES:3}

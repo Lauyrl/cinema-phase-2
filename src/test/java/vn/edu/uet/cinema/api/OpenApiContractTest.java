@@ -30,6 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.uet.cinema.CinemaApplication;
 import vn.edu.uet.cinema.business.account.AccountService;
+import vn.edu.uet.cinema.business.account.RefreshTokenService;
 import vn.edu.uet.cinema.business.audit.AuditLogService;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.booking.BookingService;
@@ -48,6 +49,8 @@ class OpenApiContractTest {
 	private static final String PROBLEM = "application/problem+json";
 	private static final Map<String, String> SUCCESS_RESPONSES = Map.ofEntries(
 		Map.entry("POST /api/auth/register", "201"),
+		Map.entry("POST /api/auth/logout", "204"),
+		Map.entry("POST /api/auth/logout-all", "204"),
 		Map.entry("POST /api/cinemas", "201"),
 		Map.entry("DELETE /api/cinemas/{id}", "204"),
 		Map.entry("POST /api/cinemas/{id}/auditoriums", "201"),
@@ -61,6 +64,9 @@ class OpenApiContractTest {
 	private static final Map<String, Set<String>> ERROR_MATRIX = Map.ofEntries(
 		Map.entry("POST /api/auth/register", Set.of("400", "401", "409")),
 		Map.entry("POST /api/auth/login", Set.of("400", "401")),
+		Map.entry("POST /api/auth/refresh", Set.of("400", "401")),
+		Map.entry("POST /api/auth/logout", Set.of("400", "401")),
+		Map.entry("POST /api/auth/logout-all", Set.of("401")),
 		Map.entry("GET /api/me", Set.of("401", "404")),
 		Map.entry("POST /api/cinemas", Set.of("400", "401", "403")),
 		Map.entry("GET /api/cinemas", Set.of("401")),
@@ -94,6 +100,8 @@ class OpenApiContractTest {
 
 	@MockitoBean
 	AccountService accounts;
+	@MockitoBean
+	RefreshTokenService refreshTokens;
         @MockitoBean
         AuditLogService auditLogs;
 	@MockitoBean
@@ -126,9 +134,9 @@ class OpenApiContractTest {
 		Map<String, Object> validationProblem = map(schemas.get("ValidationProblem"));
 		Map<String, Object> properties = map(validationProblem.get("properties"));
 
-		assertThat(ERROR_MATRIX).hasSize(29);
+		assertThat(ERROR_MATRIX).hasSize(32);
 		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
-			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(29);
+			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(32);
 		assertThat(api.get("security")).isNull();
 		assertThat(properties).containsKeys("type", "title", "status", "detail", "instance", "errors", "seatIds");
 		assertThat(new HashSet<>((List<?>) validationProblem.get("required")))
@@ -177,14 +185,15 @@ class OpenApiContractTest {
 					}
 				}
 			}
-			boolean shouldRequireBearer = path.equals("/api/me") || path.startsWith("/api/bookings") || path.startsWith("/api/admin")
+			boolean shouldRequireBearer = path.equals("/api/me") || path.equals("/api/auth/logout-all")
+				|| path.startsWith("/api/bookings") || path.startsWith("/api/admin")
 				|| !method.equals("get") && !path.startsWith("/api/auth/");
 			assertThat(operation.containsKey("security")).as(expected.getKey()).isEqualTo(shouldRequireBearer);
 			if (shouldRequireBearer) {
 				secured++;
 			}
 		}
-		assertThat(secured).isEqualTo(18);
+		assertThat(secured).isEqualTo(19);
 		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings", "Admin Audit Logs");
 		assertSecurityProblemExamples(responses);
 
