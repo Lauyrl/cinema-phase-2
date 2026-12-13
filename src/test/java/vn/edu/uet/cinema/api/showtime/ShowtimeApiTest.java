@@ -25,6 +25,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.edu.uet.cinema.TestcontainersConfiguration;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.cinema.CinemaService;
@@ -37,7 +39,7 @@ import vn.edu.uet.cinema.business.showtime.ShowtimeService;
 @Import(TestcontainersConfiguration.class)
 class ShowtimeApiTest {
 
-	@Autowired MockMvc mvc;
+	@Autowired MockMvc rawMvc;
 	@Autowired MovieService movies;
 	@Autowired CinemaService cinemas;
 	@Autowired AuditoriumService auditoriums;
@@ -48,7 +50,7 @@ class ShowtimeApiTest {
 		String admin = token("admin@cinema.local", "admin12345");
 		UUID movieId = movieId();
 		UUID auditoriumId = auditoriumId();
-		String created = mvc.perform(post("/api/showtimes").header("Authorization", "Bearer " + admin)
+		String created = perform(post("/api/showtimes").header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(showtimeJson(movieId, auditoriumId, "2026-09-27T20:00:00+07:00", 100_000)))
 			.andExpect(status().isCreated())
@@ -61,7 +63,7 @@ class ShowtimeApiTest {
 			.andReturn().getResponse().getContentAsString();
 		String id = JsonPath.read(created, "$.id");
 
-		mvc.perform(delete("/api/showtimes/" + id).header("Authorization", "Bearer " + admin))
+		perform(delete("/api/showtimes/" + id).header("Authorization", "Bearer " + admin))
 			.andExpect(status().isNoContent());
 	}
 
@@ -70,7 +72,7 @@ class ShowtimeApiTest {
 		String admin = token("admin@cinema.local", "admin12345");
 		UUID id = schedule(movieId(), auditoriumId(), Instant.now().plusSeconds(86_400));
 
-		mvc.perform(post("/api/showtimes/" + id + "/cancellation").header("Authorization", "Bearer " + admin)
+		perform(post("/api/showtimes/" + id + "/cancellation").header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"reason\":\"EQUIPMENT_FAILURE\",\"note\":\"Projector lamp blew\"}"))
 			.andExpect(status().isOk())
@@ -79,7 +81,7 @@ class ShowtimeApiTest {
 			.andExpect(jsonPath("$.cancellation.reason").value("EQUIPMENT_FAILURE"))
 			.andExpect(jsonPath("$.cancellation.note").value("Projector lamp blew"));
 
-		mvc.perform(get("/api/showtimes/" + id))
+		perform(get("/api/showtimes/" + id))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("CANCELLED"))
 			.andExpect(jsonPath("$.cancellation.reason").value("EQUIPMENT_FAILURE"));
@@ -93,15 +95,15 @@ class ShowtimeApiTest {
 		Instant startsAt = Instant.now().plusSeconds(86_400).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 		UUID id = schedule(movieId, auditoriumId, startsAt);
 		String replacement = showtimeJson(movieId, auditoriumId, startsAt.plusSeconds(1_800).toString(), 100_000);
-		mvc.perform(post("/api/showtimes").header("Authorization", "Bearer " + admin)
+		perform(post("/api/showtimes").header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content(replacement))
 			.andExpect(status().isConflict());
 
-		mvc.perform(post("/api/showtimes/" + id + "/cancellation").header("Authorization", "Bearer " + admin)
+		perform(post("/api/showtimes/" + id + "/cancellation").header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"POWER_OUTAGE\"}"))
 			.andExpect(status().isOk());
 
-		mvc.perform(post("/api/showtimes").header("Authorization", "Bearer " + admin)
+		perform(post("/api/showtimes").header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content(replacement))
 			.andExpect(status().isCreated());
 	}
@@ -110,11 +112,11 @@ class ShowtimeApiTest {
 	void cancelledShowtimeHasNoSeatMap() throws Exception {
 		String admin = token("admin@cinema.local", "admin12345");
 		UUID id = schedule(movieId(), auditoriumId(), Instant.now().plusSeconds(86_400));
-		mvc.perform(post("/api/showtimes/" + id + "/cancellation").header("Authorization", "Bearer " + admin)
+		perform(post("/api/showtimes/" + id + "/cancellation").header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"EQUIPMENT_FAILURE\"}"))
 			.andExpect(status().isOk());
 
-		mvc.perform(get("/api/showtimes/" + id + "/seats"))
+		perform(get("/api/showtimes/" + id + "/seats"))
 			.andExpect(status().isConflict())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 	}
@@ -122,25 +124,25 @@ class ShowtimeApiTest {
 	@Test
 	void showtimeWritesRequireAdmin() throws Exception {
 		String body = showtimeJson(UUID.randomUUID(), UUID.randomUUID(), "2026-09-27T20:00:00+07:00", 100_000);
-		mvc.perform(post("/api/showtimes").contentType(MediaType.APPLICATION_JSON).content(body))
+		perform(post("/api/showtimes").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isUnauthorized())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 
 		String email = "showtime-customer-" + UUID.randomUUID() + "@example.com";
-		mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+		perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"password\":\"password123\",\"fullName\":\"Customer\"}".formatted(email)))
 			.andExpect(status().isCreated());
 		String customer = token(email, "password123");
-		mvc.perform(post("/api/showtimes").header("Authorization", "Bearer " + customer)
+		perform(post("/api/showtimes").header("Authorization", "Bearer " + customer)
 				.contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isForbidden())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 
 		String cancellation = "{\"reason\":\"EMERGENCY\"}";
 		String path = "/api/showtimes/" + UUID.randomUUID() + "/cancellation";
-		mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(cancellation))
+		perform(post(path).contentType(MediaType.APPLICATION_JSON).content(cancellation))
 			.andExpect(status().isUnauthorized());
-		mvc.perform(post(path).header("Authorization", "Bearer " + customer)
+		perform(post(path).header("Authorization", "Bearer " + customer)
 				.contentType(MediaType.APPLICATION_JSON).content(cancellation))
 			.andExpect(status().isForbidden());
 	}
@@ -148,7 +150,7 @@ class ShowtimeApiTest {
 	@Test
 	void invalidShowtimeRequestIsProblemDetail() throws Exception {
 		String admin = token("admin@cinema.local", "admin12345");
-		mvc.perform(post("/api/showtimes").header("Authorization", "Bearer " + admin)
+		perform(post("/api/showtimes").header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(showtimeJson(UUID.randomUUID(), UUID.randomUUID(), "2026-09-27T20:00:00+07:00", 0)))
 			.andExpect(status().isBadRequest())
@@ -162,7 +164,7 @@ class ShowtimeApiTest {
 		String path = "/api/showtimes/" + id + "/cancellation";
 
 		String rejectedReason = "UNKNOWN_REASON_CANARY";
-		String problem = mvc.perform(post(path).header("Authorization", "Bearer " + admin)
+		String problem = perform(post(path).header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + rejectedReason + "\"}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -174,19 +176,19 @@ class ShowtimeApiTest {
 
 		for (String body : List.of("{}", "{\"reason\":\"OTHER\"}",
 			"{\"reason\":\"OTHER\",\"note\":\"  \"}")) {
-			mvc.perform(post(path).header("Authorization", "Bearer " + admin)
+			perform(post(path).header("Authorization", "Bearer " + admin)
 					.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isBadRequest())
 				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 		}
-		mvc.perform(post(path).header("Authorization", "Bearer " + admin)
+		perform(post(path).header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"POWER_OUTAGE\"}"))
 			.andExpect(status().isOk());
-		mvc.perform(post(path).header("Authorization", "Bearer " + admin)
+		perform(post(path).header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"POWER_OUTAGE\"}"))
 			.andExpect(status().isConflict())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
-		mvc.perform(post("/api/showtimes/" + UUID.randomUUID() + "/cancellation")
+		perform(post("/api/showtimes/" + UUID.randomUUID() + "/cancellation")
 				.header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"POWER_OUTAGE\"}"))
 			.andExpect(status().isNotFound());
@@ -194,7 +196,7 @@ class ShowtimeApiTest {
 
 	@Test
 	void showtimeWriteOperationsAreMarkedProtectedInOpenApi() throws Exception {
-		mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+		perform(get("/v3/api-docs")).andExpect(status().isOk())
 			.andExpect(jsonPath("$.paths['/api/showtimes'].post.security[0].bearerAuth").exists())
 			.andExpect(jsonPath("$.paths['/api/showtimes/{id}'].delete.security[0].bearerAuth").exists())
 			.andExpect(jsonPath("$.paths['/api/showtimes/{id}/cancellation'].post.security[0].bearerAuth").exists());
@@ -213,29 +215,29 @@ class ShowtimeApiTest {
 		UUID otherShowtime = schedule(movieId(), auditoriumId(), Instant.parse("2026-10-02T05:00:00Z"));
 
 		// API tests share a Testcontainers database, so assert membership rather than a global result count.
-		mvc.perform(get("/api/showtimes").param("date", "2026-10-02"))
+		perform(get("/api/showtimes").param("date", "2026-10-02"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[*].id").value(hasItem(midnight.toString())))
 			.andExpect(jsonPath("$[*].id").value(hasItem(lastMoment.toString())))
 			.andExpect(jsonPath("$[*].id").value(hasItem(otherShowtime.toString())))
 			.andExpect(jsonPath("$[*].id").value(not(hasItem(beforeMidnight.toString()))))
 			.andExpect(jsonPath("$[*].id").value(not(hasItem(nextMidnight.toString()))));
-		mvc.perform(get("/api/showtimes").param("date", "2026-10-02").param("cinemaId", cinema1.toString()))
+		perform(get("/api/showtimes").param("date", "2026-10-02").param("cinemaId", cinema1.toString()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)))
 			.andExpect(jsonPath("$[0].id").value(midnight.toString()));
-		mvc.perform(get("/api/showtimes").param("date", "2026-10-02").param("cinemaId", cinema2.toString()))
+		perform(get("/api/showtimes").param("date", "2026-10-02").param("cinemaId", cinema2.toString()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)))
 			.andExpect(jsonPath("$[0].id").value(lastMoment.toString()));
-		mvc.perform(get("/api/showtimes").param("date", "2026-10-02").param("movieId", movie2.toString()))
+		perform(get("/api/showtimes").param("date", "2026-10-02").param("movieId", movie2.toString()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)))
 			.andExpect(jsonPath("$[0].id").value(lastMoment.toString()));
-		mvc.perform(get("/api/showtimes").param("date", "2026-10-02").param("cinemaId", cinema1.toString())
+		perform(get("/api/showtimes").param("date", "2026-10-02").param("cinemaId", cinema1.toString())
 				.param("movieId", movie1.toString()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)))
 			.andExpect(jsonPath("$[0].id").value(midnight.toString()));
-		mvc.perform(get("/api/showtimes/" + midnight)).andExpect(status().isOk())
+		perform(get("/api/showtimes/" + midnight)).andExpect(status().isOk())
 			.andExpect(jsonPath("$.startsAt").value("2026-10-01T17:00:00Z"));
-		mvc.perform(get("/api/showtimes")).andExpect(status().isBadRequest())
+		perform(get("/api/showtimes")).andExpect(status().isBadRequest())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 	}
 
@@ -246,7 +248,7 @@ class ShowtimeApiTest {
 		UUID showtimeId = showtimes.create(movieId(), auditoriumId, Instant.parse("2026-11-05T17:00:00Z"),
 			100_000).id();
 
-		mvc.perform(get("/api/showtimes/" + showtimeId + "/seats"))
+		perform(get("/api/showtimes/" + showtimeId + "/seats"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(6)))
 			.andExpect(jsonPath("$[*].status").value(contains("AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE",
 				"AVAILABLE", "AVAILABLE")))
@@ -281,9 +283,18 @@ class ShowtimeApiTest {
 	private static final java.util.concurrent.atomic.AtomicInteger CLIENT_OCTET =
 		new java.util.concurrent.atomic.AtomicInteger(1);
 
+	private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
+		return rawMvc.perform(request.with(req -> {
+			if ("127.0.0.1".equals(req.getRemoteAddr())) {
+				req.setRemoteAddr("10.60.0.1");
+			}
+			return req;
+		}));
+	}
+
 	private String token(String email, String password) throws Exception {
 		String ip = "10.60.1." + CLIENT_OCTET.getAndIncrement();
-		String body = mvc.perform(post("/api/auth/login").with(req -> {
+		String body = rawMvc.perform(post("/api/auth/login").with(req -> {
 				req.setRemoteAddr(ip);
 				return req;
 			}).contentType(MediaType.APPLICATION_JSON)

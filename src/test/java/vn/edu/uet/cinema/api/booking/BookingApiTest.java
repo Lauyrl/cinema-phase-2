@@ -24,6 +24,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.edu.uet.cinema.TestcontainersConfiguration;
 import vn.edu.uet.cinema.business.account.Account;
@@ -43,7 +45,7 @@ import vn.edu.uet.cinema.business.showtime.ShowtimeService;
 @Import(TestcontainersConfiguration.class)
 class BookingApiTest {
 
-	@Autowired MockMvc mvc;
+	@Autowired MockMvc rawMvc;
 	@Autowired MovieService movies;
 	@Autowired CinemaService cinemas;
 	@Autowired AuditoriumService auditoriums;
@@ -60,7 +62,7 @@ class BookingApiTest {
 		Seat a1 = hall.seats().get(0);
 		Seat b1 = hall.seats().get(2);
 
-		mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + customer())
+		perform(post("/api/bookings").header("Authorization", "Bearer " + customer())
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, a1.id(), b1.id())))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.showtimeId").value(showtimeId.toString()))
@@ -70,7 +72,7 @@ class BookingApiTest {
 			.andExpect(jsonPath("$.seats[?(@.seatId == '%s')].price", b1.id()).value(contains(120_000)))
 			.andExpect(jsonPath("$.totalPrice").value(220_000));
 
-		mvc.perform(get("/api/showtimes/" + showtimeId + "/seats"))
+		perform(get("/api/showtimes/" + showtimeId + "/seats"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[*].status").value(contains("HELD", "AVAILABLE", "HELD", "AVAILABLE")));
 	}
@@ -80,13 +82,13 @@ class BookingApiTest {
 		Auditorium hall = auditorium();
 		UUID showtimeId = showtime(hall);
 		UUID seatId = hall.seats().get(0).id();
-		mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + customer())
+		perform(post("/api/bookings").header("Authorization", "Bearer " + customer())
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, seatId)))
 			.andExpect(status().isCreated());
 
 		String other = customer();
 		UUID freeSeatId = hall.seats().get(1).id();
-		mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + other)
+		perform(post("/api/bookings").header("Authorization", "Bearer " + other)
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, freeSeatId, seatId)))
 			.andExpect(status().isConflict())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -94,7 +96,7 @@ class BookingApiTest {
 			.andExpect(jsonPath("$.seatIds").value(contains(seatId.toString())));
 		for (String body : List.of(bookingJson(showtimeId), bookingJson(showtimeId, seatId, seatId),
 			bookingJson(showtimeId, UUID.randomUUID()), "{\"showtimeId\":\"%s\"}".formatted(showtimeId))) {
-			mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + other)
+			perform(post("/api/bookings").header("Authorization", "Bearer " + other)
 					.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isBadRequest())
 				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
@@ -109,26 +111,26 @@ class BookingApiTest {
 		String token = customer();
 		String id = hold(token, showtimeId, seatId);
 
-		mvc.perform(get("/api/bookings/" + id).header("Authorization", "Bearer " + token))
+		perform(get("/api/bookings/" + id).header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("PENDING"))
 			.andExpect(jsonPath("$.totalPrice").value(100_000));
-		mvc.perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
+		perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.id").value(id))
 			.andExpect(jsonPath("$.status").value("CONFIRMED"));
 
 		// A retried payment is safe: same Booking, still 200.
-		mvc.perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
+		perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.id").value(id))
 			.andExpect(jsonPath("$.status").value("CONFIRMED"));
-		mvc.perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + token))
+		perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + token))
 			.andExpect(status().isConflict())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
-		mvc.perform(get("/api/showtimes/" + showtimeId + "/seats"))
+		perform(get("/api/showtimes/" + showtimeId + "/seats"))
 			.andExpect(jsonPath("$[0].status").value("SOLD"));
-		mvc.perform(get("/api/bookings").header("Authorization", "Bearer " + token))
+		perform(get("/api/bookings").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[*].id").value(contains(id)))
 			.andExpect(jsonPath("$[0].status").value("CONFIRMED"));
@@ -140,20 +142,20 @@ class BookingApiTest {
 		UUID showtimeId = showtime(hall);
 		String token = customer();
 		String id = hold(token, showtimeId, hall.seats().get(0).id());
-		mvc.perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
+		perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk());
 
 		showtimes.cancel(showtimeId, CancellationReason.POWER_OUTAGE, null, Instant.now());
 
-		mvc.perform(get("/api/bookings").header("Authorization", "Bearer " + token))
+		perform(get("/api/bookings").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[0].id").value(id))
 			.andExpect(jsonPath("$[0].status").value("REFUNDED"))
 			.andExpect(jsonPath("$[0].totalPrice").value(100_000));
-		mvc.perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + token))
+		perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + token))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.detail").value(containsString("REFUNDED")));
-		mvc.perform(get("/api/showtimes/" + showtimeId))
+		perform(get("/api/showtimes/" + showtimeId))
 			.andExpect(jsonPath("$.cancellation.reason").value("POWER_OUTAGE"));
 	}
 
@@ -166,11 +168,11 @@ class BookingApiTest {
 
 		showtimes.cancel(showtimeId, CancellationReason.EMERGENCY, "Fire alarm", Instant.now());
 
-		mvc.perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
+		perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
 			.andExpect(status().isNotFound());
-		mvc.perform(get("/api/bookings").header("Authorization", "Bearer " + token))
+		perform(get("/api/bookings").header("Authorization", "Bearer " + token))
 			.andExpect(jsonPath("$").isEmpty());
-		mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + token)
+		perform(post("/api/bookings").header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, hall.seats().get(1).id())))
 			.andExpect(status().isConflict())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
@@ -183,12 +185,12 @@ class BookingApiTest {
 		String token = customer();
 		String id = hold(token, showtimeId, hall.seats().get(0).id());
 
-		mvc.perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + token))
+		perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + token))
 			.andExpect(status().isNoContent());
 
-		mvc.perform(get("/api/bookings/" + id).header("Authorization", "Bearer " + token))
+		perform(get("/api/bookings/" + id).header("Authorization", "Bearer " + token))
 			.andExpect(status().isNotFound());
-		mvc.perform(get("/api/showtimes/" + showtimeId + "/seats"))
+		perform(get("/api/showtimes/" + showtimeId + "/seats"))
 			.andExpect(jsonPath("$[0].status").value("AVAILABLE"));
 	}
 
@@ -197,14 +199,14 @@ class BookingApiTest {
 		Auditorium hall = auditorium();
 		UUID showtimeId = showtime(hall);
 		String token = customer();
-		UUID customerId = UUID.fromString(JsonPath.read(mvc.perform(get("/api/me")
+		UUID customerId = UUID.fromString(JsonPath.read(perform(get("/api/me")
 			.header("Authorization", "Bearer " + token)).andReturn().getResponse().getContentAsString(), "$.id"));
 		UUID id = bookings.book(customerId, showtimeId, List.of(hall.seats().get(0).id()),
 			Instant.now().minus(11, ChronoUnit.MINUTES)).id();
 
-		mvc.perform(get("/api/bookings").header("Authorization", "Bearer " + token))
+		perform(get("/api/bookings").header("Authorization", "Bearer " + token))
 			.andExpect(jsonPath("$[0].status").value("EXPIRED"));
-		mvc.perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
+		perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.detail").value(containsString("EXPIRED")));
 	}
@@ -215,14 +217,14 @@ class BookingApiTest {
 		String id = hold(customer(), showtime(hall), hall.seats().get(0).id());
 		String other = customer();
 
-		mvc.perform(get("/api/bookings/" + id).header("Authorization", "Bearer " + other))
+		perform(get("/api/bookings/" + id).header("Authorization", "Bearer " + other))
 			.andExpect(status().isNotFound())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
-		mvc.perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + other))
+		perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + other))
 			.andExpect(status().isNotFound());
-		mvc.perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + other))
+		perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + other))
 			.andExpect(status().isNotFound());
-		mvc.perform(get("/api/bookings").header("Authorization", "Bearer " + other))
+		perform(get("/api/bookings").header("Authorization", "Bearer " + other))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$").isEmpty());
 	}
@@ -232,15 +234,15 @@ class BookingApiTest {
 		Auditorium hall = auditorium();
 		UUID showtimeId = showtime(hall);
 		String email = "unverified-" + UUID.randomUUID() + "@example.com";
-		mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+		perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"password\":\"password123\",\"fullName\":\"Unverified\"}".formatted(email)))
 			.andExpect(status().isCreated());
-		String loginBody = mvc.perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
+		String loginBody = perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		String token = JsonPath.read(loginBody, "$.accessToken");
 
-		mvc.perform(post("/api/bookings").with(clientIp()).header("Authorization", "Bearer " + token)
+		perform(post("/api/bookings").with(clientIp()).header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, hall.seats().get(0).id())))
 			.andExpect(status().isConflict())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -249,19 +251,19 @@ class BookingApiTest {
 
 	@Test
 	void bookingIsForCustomersOnlyAndMarkedProtectedInOpenApi() throws Exception {
-		String admin = JsonPath.read(mvc.perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
+		String admin = JsonPath.read(perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"admin@cinema.local\",\"password\":\"admin12345\"}"))
 			.andReturn().getResponse().getContentAsString(), "$.accessToken");
 		String body = bookingJson(UUID.randomUUID(), UUID.randomUUID());
-		mvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body))
+		perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isUnauthorized());
-		mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + admin)
+		perform(post("/api/bookings").header("Authorization", "Bearer " + admin)
 				.contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isForbidden());
-		mvc.perform(get("/api/bookings")).andExpect(status().isUnauthorized());
-		mvc.perform(get("/api/bookings").header("Authorization", "Bearer " + admin))
+		perform(get("/api/bookings")).andExpect(status().isUnauthorized());
+		perform(get("/api/bookings").header("Authorization", "Bearer " + admin))
 			.andExpect(status().isForbidden());
-		mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+		perform(get("/v3/api-docs")).andExpect(status().isOk())
 			.andExpect(jsonPath("$.paths['/api/bookings'].post.security[0].bearerAuth").exists())
 			.andExpect(jsonPath("$.paths['/api/bookings'].get.security[0].bearerAuth").exists())
 			.andExpect(jsonPath("$.paths['/api/bookings/{id}'].get.security[0].bearerAuth").exists())
@@ -281,23 +283,32 @@ class BookingApiTest {
 	}
 
 	private String hold(String token, UUID showtimeId, UUID seatId) throws Exception {
-		return JsonPath.read(mvc.perform(post("/api/bookings").with(clientIp()).header("Authorization", "Bearer " + token)
+		return JsonPath.read(perform(post("/api/bookings").with(clientIp()).header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, seatId)))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
 	}
 
 	private String customer() throws Exception {
 		String email = "booking-" + UUID.randomUUID() + "@example.com";
-		mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+		perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"password\":\"password123\",\"fullName\":\"Customer\"}".formatted(email)))
 			.andExpect(status().isCreated());
 		Account registered = accountRepo.findByEmail(email).orElseThrow();
 		accountRepo.save(new Account(registered.id(), registered.email(), registered.passwordHash(),
 			registered.fullName(), registered.role(), true, null, null));
-		String body = mvc.perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
+		String body = perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		return JsonPath.read(body, "$.accessToken");
+	}
+
+	private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
+		return rawMvc.perform(request.with(req -> {
+			if ("127.0.0.1".equals(req.getRemoteAddr())) {
+				req.setRemoteAddr("10.10.0.1");
+			}
+			return req;
+		}));
 	}
 
 	private static RequestPostProcessor clientIp() {
