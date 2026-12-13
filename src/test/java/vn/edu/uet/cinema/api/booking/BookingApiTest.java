@@ -16,6 +16,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,7 +24,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.edu.uet.cinema.TestcontainersConfiguration;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.auditorium.Seat;
@@ -45,6 +49,9 @@ class BookingApiTest {
 	@Autowired AuditoriumService auditoriums;
 	@Autowired ShowtimeService showtimes;
 	@Autowired BookingService bookings;
+	@Autowired AccountRepository accountRepo;
+
+	private static final AtomicInteger CLIENT_OCTET = new AtomicInteger(1);
 
 	@Test
 	void customerHoldsSeatsAndSeatMapShowsThemHeld() throws Exception {
@@ -221,8 +228,28 @@ class BookingApiTest {
 	}
 
 	@Test
+	void unverifiedCustomerCannotBookSeats() throws Exception {
+		Auditorium hall = auditorium();
+		UUID showtimeId = showtime(hall);
+		String email = "unverified-" + UUID.randomUUID() + "@example.com";
+		mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\"%s\",\"password\":\"password123\",\"fullName\":\"Unverified\"}".formatted(email)))
+			.andExpect(status().isCreated());
+		String loginBody = mvc.perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
+			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String token = JsonPath.read(loginBody, "$.accessToken");
+
+		mvc.perform(post("/api/bookings").with(clientIp()).header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, hall.seats().get(0).id())))
+			.andExpect(status().isConflict())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.detail").value(containsString("verified")));
+	}
+
+	@Test
 	void bookingIsForCustomersOnlyAndMarkedProtectedInOpenApi() throws Exception {
-		String admin = JsonPath.read(mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+		String admin = JsonPath.read(mvc.perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"admin@cinema.local\",\"password\":\"admin12345\"}"))
 			.andReturn().getResponse().getContentAsString(), "$.accessToken");
 		String body = bookingJson(UUID.randomUUID(), UUID.randomUUID());
@@ -254,7 +281,7 @@ class BookingApiTest {
 	}
 
 	private String hold(String token, UUID showtimeId, UUID seatId) throws Exception {
-		return JsonPath.read(mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + token)
+		return JsonPath.read(mvc.perform(post("/api/bookings").with(clientIp()).header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, seatId)))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
 	}
@@ -264,10 +291,21 @@ class BookingApiTest {
 		mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"password\":\"password123\",\"fullName\":\"Customer\"}".formatted(email)))
 			.andExpect(status().isCreated());
-		String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+		Account registered = accountRepo.findByEmail(email).orElseThrow();
+		accountRepo.save(new Account(registered.id(), registered.email(), registered.passwordHash(),
+			registered.fullName(), registered.role(), true, null, null));
+		String body = mvc.perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		return JsonPath.read(body, "$.accessToken");
+	}
+
+	private static RequestPostProcessor clientIp() {
+		String ip = "10.10." + (CLIENT_OCTET.getAndIncrement() / 250 + 1) + "." + (CLIENT_OCTET.get() % 250 + 1);
+		return request -> {
+			request.setRemoteAddr(ip);
+			return request;
+		};
 	}
 
 	private static String bookingJson(UUID showtimeId, UUID... seatIds) {

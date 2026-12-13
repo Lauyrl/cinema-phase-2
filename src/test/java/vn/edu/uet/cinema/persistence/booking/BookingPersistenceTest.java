@@ -23,6 +23,8 @@ import org.springframework.context.annotation.Import;
 import vn.edu.uet.cinema.TestcontainersConfiguration;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.account.AccountService;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
@@ -48,6 +50,7 @@ class BookingPersistenceTest {
 	@Autowired BookingRepository repository;
 	@Autowired SeatOccupancyReader occupancy;
 	@Autowired AccountService accounts;
+	@Autowired AccountRepository accountRepo;
 	@Autowired MovieService movies;
 	@Autowired CinemaService cinemas;
 	@Autowired AuditoriumService auditoriums;
@@ -294,8 +297,11 @@ class BookingPersistenceTest {
 	}
 
 	private UUID customer() {
-		return accounts.registerCustomer("booking-" + UUID.randomUUID() + "@example.com", "password123", "Customer")
-			.id();
+		Account registered = accounts.registerCustomer("booking-" + UUID.randomUUID() + "@example.com", "password123",
+			"Customer");
+		accountRepo.save(new Account(registered.id(), registered.email(), registered.passwordHash(),
+			registered.fullName(), registered.role(), true, null, null));
+		return registered.id();
 	}
 
 	private Auditorium auditorium() {

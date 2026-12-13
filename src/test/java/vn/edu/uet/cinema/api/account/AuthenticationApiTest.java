@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,7 +20,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.edu.uet.cinema.TestcontainersConfiguration;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.AccountRepository;
+import vn.edu.uet.cinema.business.account.EmailVerificationTokenGenerator;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -27,6 +33,10 @@ class AuthenticationApiTest {
 
 	@Autowired
 	MockMvc mvc;
+	@Autowired
+	AccountRepository accountRepo;
+
+	private static final AtomicInteger CLIENT_OCTET = new AtomicInteger(1);
 
 	@Test
 	void customerRegistersLogsInAndReadsOwnAccount() throws Exception {
@@ -39,6 +49,30 @@ class AuthenticationApiTest {
 		mvc.perform(get("/api/me").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.email").value("bob@example.com"));
+	}
+
+	@Test
+	void customerCanVerifyEmailAndInvalidTokensAreRejected() throws Exception {
+		mvc.perform(get("/api/auth/verify").param("token", "unknown-token"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+		String email = "verify-" + java.util.UUID.randomUUID() + "@example.com";
+		register(email).andExpect(status().isCreated());
+		EmailVerificationTokenGenerator generator = new EmailVerificationTokenGenerator();
+		String rawToken = generator.generate();
+		Account registered = accountRepo.findByEmail(email).orElseThrow();
+		accountRepo.save(new Account(registered.id(), registered.email(), registered.passwordHash(),
+			registered.fullName(), registered.role(), false, generator.hash(rawToken),
+			Instant.now().plusSeconds(300)));
+
+		mvc.perform(get("/api/auth/verify").param("token", rawToken))
+			.andExpect(status().isNoContent());
+		assertThat(accountRepo.findByEmail(email).orElseThrow().emailVerified()).isTrue();
+
+		mvc.perform(get("/api/auth/verify").param("token", rawToken))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 	}
 
 	@Test
@@ -221,8 +255,16 @@ class AuthenticationApiTest {
 	}
 
 	private ResultActions login(String email, String password) throws Exception {
-		return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+		return mvc.perform(post("/api/auth/login").with(clientIp()).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password)));
+	}
+
+	private static RequestPostProcessor clientIp() {
+		String ip = "10.20." + (CLIENT_OCTET.getAndIncrement() / 250 + 1) + "." + (CLIENT_OCTET.get() % 250 + 1);
+		return request -> {
+			request.setRemoteAddr(ip);
+			return request;
+		};
 	}
 
 	private String token(String email, String password) throws Exception {
