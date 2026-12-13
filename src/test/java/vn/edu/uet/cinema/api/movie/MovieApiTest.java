@@ -133,8 +133,15 @@ class MovieApiTest {
 		return token("admin@cinema.local", "admin12345");
 	}
 
+	private static final java.util.concurrent.atomic.AtomicInteger CLIENT_OCTET =
+		new java.util.concurrent.atomic.AtomicInteger(1);
+
 	private String token(String email, String password) throws Exception {
-		String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+		String ip = "10.40.1." + CLIENT_OCTET.getAndIncrement();
+		String body = mvc.perform(post("/api/auth/login").with(req -> {
+				req.setRemoteAddr(ip);
+				return req;
+			}).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password)))
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		return JsonPath.read(body, "$.accessToken");
