@@ -92,10 +92,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    /**
+     * Resolves the application-relative path from {@code getRequestURI()} rather than {@code getServletPath()}.
+     * In {@code MockMvc}, {@code getServletPath()} defaults to {@code ""} instead of the route path, which previously
+     * made {@code !path.startsWith("/api/")} skip rate limiting on all MockMvc requests; stripping {@code contextPath}
+     * preserves the same {@code /api/...} matching under non-root deployments.
+     */
     private static String requestPath(HttpServletRequest request) {
+        // Full path from the request URL (without scheme/host/query string), e.g. "/cinema/api/auth/login" or "/api/auth/login".
         String uri = request.getRequestURI();
+        // Base path prefix (where the app is mounted, e.g. "/cinema"), or "" when deployed at the root "/".
         String contextPath = request.getContextPath();
         if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            // Strip the prefix so "/cinema/api/auth/login" becomes "/api/auth/login" and matches our "/api/..." policies.
             return uri.substring(contextPath.length());
         }
         return uri;
