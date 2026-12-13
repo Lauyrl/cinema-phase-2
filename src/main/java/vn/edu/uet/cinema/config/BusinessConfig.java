@@ -1,5 +1,6 @@
 package vn.edu.uet.cinema.config;
 
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
@@ -7,6 +8,8 @@ import org.springframework.context.annotation.Configuration;
 import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.account.AccountService;
 import vn.edu.uet.cinema.business.account.PasswordHasher;
+import vn.edu.uet.cinema.business.account.RefreshTokenRepository;
+import vn.edu.uet.cinema.business.account.RefreshTokenService;
 import vn.edu.uet.cinema.business.audit.AuditLogRepository;
 import vn.edu.uet.cinema.business.audit.AuditLogService;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumRepository;
@@ -29,6 +32,12 @@ class BusinessConfig {
     @Bean
     AccountService accountService(AccountRepository accounts, PasswordHasher passwordHasher) {
         return new AccountService(accounts, passwordHasher);
+    }
+
+    @Bean
+    RefreshTokenService refreshTokenService(RefreshTokenRepository refreshTokens, AccountRepository accounts,
+            @Value("${app.jwt.refresh-ttl:P7D}") Duration refreshTtl) {
+        return new RefreshTokenService(refreshTokens, accounts, refreshTtl);
     }
 
     @Bean

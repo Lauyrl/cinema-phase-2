@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,6 +23,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.uet.cinema.business.account.Account;
 import vn.edu.uet.cinema.business.account.AccountService;
+import vn.edu.uet.cinema.business.account.IssuedRefreshToken;
+import vn.edu.uet.cinema.business.account.RefreshTokenService;
+import vn.edu.uet.cinema.business.account.RotatedSession;
 import vn.edu.uet.cinema.config.OpenApiConfig;
 
 @RestController
@@ -29,10 +33,12 @@ import vn.edu.uet.cinema.config.OpenApiConfig;
 class AccountController {
 
 	private final AccountService accounts;
+	private final RefreshTokenService refreshTokens;
 	private final TokenIssuer tokens;
 
-	AccountController(AccountService accounts, TokenIssuer tokens) {
+	AccountController(AccountService accounts, RefreshTokenService refreshTokens, TokenIssuer tokens) {
 		this.accounts = accounts;
+		this.refreshTokens = refreshTokens;
 		this.tokens = tokens;
 	}
 
@@ -52,11 +58,39 @@ class AccountController {
 	}
 
 	@PostMapping("/api/auth/login")
-	@Operation(summary = "Log in", description = "Public login authenticates with email and password and returns a one-hour "
-		+ "Bearer token. Unknown email and wrong password share the same 401 response; login applies only nonblank validation.")
+	@Operation(summary = "Log in", description = "Public login authenticates with email and password and returns a short-lived "
+		+ "Bearer access token together with a revocable refresh token. Unknown email and wrong password share the same 401 "
+		+ "response; login applies only nonblank validation.")
 	TokenResponse login(@Valid @RequestBody LoginRequest request) {
 		Account account = accounts.authenticate(request.email(), request.password());
-		return new TokenResponse(tokens.issue(account), "Bearer", TokenIssuer.TTL.toSeconds());
+		IssuedRefreshToken refresh = refreshTokens.issue(account.id(), Instant.now());
+		return new TokenResponse(tokens.issue(account), refresh.rawToken(), "Bearer", tokens.ttl().toSeconds());
+	}
+
+	@PostMapping("/api/auth/refresh")
+	@Operation(summary = "Refresh access token", description = "Exchanges a valid refresh token for a new access token and a "
+		+ "rotated refresh token. Reusing a revoked refresh token revokes the entire token family and returns 401.")
+	TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
+		RotatedSession session = refreshTokens.rotate(request.refreshToken(), Instant.now());
+		return new TokenResponse(tokens.issue(session.account()), session.refreshToken().rawToken(), "Bearer",
+			tokens.ttl().toSeconds());
+	}
+
+	@PostMapping("/api/auth/logout")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Operation(summary = "Log out current session", description = "Revokes the supplied refresh token. Idempotent: revoking "
+		+ "an unknown or already-revoked token still returns 204.")
+	void logout(@Valid @RequestBody RefreshRequest request) {
+		refreshTokens.revoke(request.refreshToken(), Instant.now());
+	}
+
+	@PostMapping("/api/auth/logout-all")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Operation(summary = "Log out all sessions", description = "Revokes every active refresh token belonging to the "
+		+ "authenticated account.")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	void logoutAll(@AuthenticationPrincipal Jwt jwt) {
+		refreshTokens.revokeAll(UUID.fromString(jwt.getSubject()), Instant.now());
 	}
 
 	@GetMapping("/api/me")
@@ -87,9 +121,15 @@ class AccountController {
 			example = "correctHorseBatteryStaple") String password) {
 	}
 
-	record TokenResponse(@Schema(description = "Signed HS256 access token.") String accessToken,
+	record RefreshRequest(@NotBlank(message = "Refresh token is required")
+		@Schema(description = "Opaque refresh token previously issued by login or refresh.", minLength = 1)
+		String refreshToken) {
+	}
+
+	record TokenResponse(@Schema(description = "Signed HS256 short-lived access token.") String accessToken,
+		@Schema(description = "Revocable opaque refresh token.") String refreshToken,
 		@Schema(description = "Authorization scheme.", example = "Bearer") String tokenType,
-		@Schema(description = "Token lifetime in seconds.", example = "3600") long expiresIn) {
+		@Schema(description = "Access token lifetime in seconds.", example = "900") long expiresIn) {
 	}
 
 	record AccountResponse(@Schema(description = "Account identifier.", example = "550e8400-e29b-41d4-a716-446655440000")
