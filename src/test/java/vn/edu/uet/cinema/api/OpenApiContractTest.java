@@ -40,6 +40,7 @@ import vn.edu.uet.cinema.business.showtime.SeatOccupancyReader;
 import vn.edu.uet.cinema.business.showtime.ShowtimeService;
 import vn.edu.uet.cinema.config.OpenApiConfig;
 import vn.edu.uet.cinema.config.SecurityConfig;
+import vn.edu.uet.cinema.config.ratelimiter.RateLimiter;
 
 @SpringBootTest(classes = OpenApiContractTest.TestApplication.class,
 	properties = "app.jwt.secret=issue42-test-secret-with-at-least-32-bytes")
@@ -49,6 +50,7 @@ class OpenApiContractTest {
 	private static final String PROBLEM = "application/problem+json";
 	private static final Map<String, String> SUCCESS_RESPONSES = Map.ofEntries(
 		Map.entry("POST /api/auth/register", "201"),
+		Map.entry("GET /api/auth/verify", "204"),
 		Map.entry("POST /api/auth/logout", "204"),
 		Map.entry("POST /api/auth/logout-all", "204"),
 		Map.entry("POST /api/cinemas", "201"),
@@ -64,6 +66,7 @@ class OpenApiContractTest {
 	private static final Map<String, Set<String>> ERROR_MATRIX = Map.ofEntries(
 		Map.entry("POST /api/auth/register", Set.of("400", "401", "409")),
 		Map.entry("POST /api/auth/login", Set.of("400", "401")),
+		Map.entry("GET /api/auth/verify", Set.of("400")),
 		Map.entry("POST /api/auth/refresh", Set.of("400", "401")),
 		Map.entry("POST /api/auth/logout", Set.of("400", "401")),
 		Map.entry("POST /api/auth/logout-all", Set.of("401")),
@@ -134,9 +137,9 @@ class OpenApiContractTest {
 		Map<String, Object> validationProblem = map(schemas.get("ValidationProblem"));
 		Map<String, Object> properties = map(validationProblem.get("properties"));
 
-		assertThat(ERROR_MATRIX).hasSize(32);
+		assertThat(ERROR_MATRIX).hasSize(33);
 		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
-			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(32);
+			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(33);
 		assertThat(api.get("security")).isNull();
 		assertThat(properties).containsKeys("type", "title", "status", "detail", "instance", "errors", "seatIds");
 		assertThat(new HashSet<>((List<?>) validationProblem.get("required")))
@@ -368,7 +371,7 @@ class OpenApiContractTest {
 		"vn.edu.uet.cinema.api.cinema",
 		"vn.edu.uet.cinema.api.movie",
 		"vn.edu.uet.cinema.api.showtime"})
-	@Import({ApiExceptionHandler.class, OpenApiConfig.class, SecurityConfig.class})
+	@Import({ApiExceptionHandler.class, OpenApiConfig.class, SecurityConfig.class, RateLimiter.class})
 	static class TestApplication {
 	}
 }

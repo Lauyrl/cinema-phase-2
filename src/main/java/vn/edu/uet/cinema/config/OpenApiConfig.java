@@ -40,6 +40,7 @@ public class OpenApiConfig {
     private static final Map<String, Set<String>> ERROR_RESPONSES = Map.ofEntries(
             Map.entry("POST /api/auth/register", Set.of("400", "401", "409")),
             Map.entry("POST /api/auth/login", Set.of("400", "401")),
+            Map.entry("GET /api/auth/verify", Set.of("400")),
             Map.entry("POST /api/auth/refresh", Set.of("400", "401")),
             Map.entry("POST /api/auth/logout", Set.of("400", "401")),
             Map.entry("POST /api/auth/logout-all", Set.of("401")),
@@ -172,7 +173,9 @@ public class OpenApiConfig {
                         Map.entry("invalidLayout", example("Invalid layout", 400, "Seat layout is not allowed")),
                         Map.entry("duplicateSeats", example("Duplicate seat IDs", 400, "Duplicate seatIds")),
                         Map.entry("cancellationNote", example("Cancellation note too long", 400,
-                                "A cancellation note has at most 200 characters")))));
+                                "A cancellation note has at most 200 characters")),
+                        Map.entry("invalidVerificationToken", example("Invalid verification token", 400,
+                                "Invalid or expired verification token")))));
         components.addResponses("LoginBadRequest", problemResponse("Login input is invalid.",
                 Map.of("validation", example("Generic login validation", 400, "Invalid request."))));
         components.addResponses("Unauthorized", problemResponse("Authentication is required, credentials are invalid, "
@@ -191,6 +194,8 @@ public class OpenApiConfig {
         components.addResponses("Conflict", problemResponse("The request conflicts with the current business state.",
                 Map.ofEntries(
                         Map.entry("emailTaken", example("Email already registered", 409, "Email already registered")),
+                        Map.entry("emailNotVerified", example("Email not verified", 409,
+                                "Email must be verified before booking")),
                         Map.entry("resourceConflict", example("Showtime already cancelled", 409, "Showtime is Cancelled")),
                         Map.entry("cancellationConflict", example("Showtime cancellation conflict", 409,
                                 "Showtime is already Cancelled or has ended")),

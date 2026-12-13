@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.UUID;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.PageResult;
 import vn.edu.uet.cinema.business.showtime.PricedSeat;
 import vn.edu.uet.cinema.business.showtime.Showtime;
@@ -18,64 +20,75 @@ public class BookingService {
         private static final Duration HOLD = Duration.ofMinutes(10);
         private static final int MAX_SEATS = 8;
 
-        private final ShowtimeService showtimes;
-        private final BookingRepository bookings;
+	private final ShowtimeService showtimes;
+	private final AccountRepository accounts;
+	private final BookingRepository bookings;
         private final BookingMetrics metrics;
 
-        public BookingService(ShowtimeService showtimes, BookingRepository bookings) {
-                this(showtimes, bookings, BookingMetrics.NOOP);
-        }
-
-        public BookingService(ShowtimeService showtimes, BookingRepository bookings, BookingMetrics metrics) {
-                this.showtimes = showtimes;
-                this.bookings = bookings;
+	public BookingService(ShowtimeService showtimes, AccountRepository accounts, BookingRepository bookings, BookingMetrics metrics) {
+		this.showtimes = showtimes;
+		this.accounts = accounts;
+		this.bookings = bookings;
                 this.metrics = metrics == null ? BookingMetrics.NOOP : metrics;
         }
 
-        public Booking book(UUID customerId, UUID showtimeId, List<UUID> seatIds, Instant now) {
-                if (seatIds.isEmpty() || seatIds.size() > MAX_SEATS) {
-                        throw new InvalidBookingException("A Booking has 1 to " + MAX_SEATS + " Seats");
-                }
-                if (Set.copyOf(seatIds).size() != seatIds.size()) {
-                        throw new InvalidBookingException("Duplicate seatIds");
-                }
-                Showtime showtime;
-                try {
-                        showtime = showtimes.getScheduled(showtimeId);
-                } catch (ConflictException e) {
-                        metrics.recordBookingConflict("showtime_cancelled");
-                        throw e;
-                }
-                if (!now.isBefore(showtime.startsAt())) {
-                        metrics.recordBookingConflict("showtime_started");
-                        throw new ConflictException("Showtime has already started");
-                }
-                Map<UUID, PricedSeat> seats = showtimes.pricedSeats(showtime);
-                List<BookedSeat> booked = seatIds.stream().map(id -> {
-                        PricedSeat seat = seats.get(id);
-                        if (seat == null) {
-                                throw new InvalidBookingException("Seat " + id + " is not in the Showtime's Auditorium");
-                        }
-                        return new BookedSeat(id, seat.price());
-                }).toList();
-                bookings.findLivePending(customerId, now).ifPresent(pending -> {
-                        metrics.recordBookingConflict("pending_exists");
-                        throw new ConflictException("Customer already has a Pending Booking " + pending.id());
-                });
-                Booking saved;
-                try {
-                        saved = bookings.saveNew(new Booking(UUID.randomUUID(), customerId, showtimeId, BookingStatus.PENDING,
-                                now, now.plus(HOLD), booked), now);
-                } catch (SeatsTakenException e) {
-                        metrics.recordBookingConflict("seats_taken");
-                        throw e;
-                } catch (ConflictException e) {
-                        metrics.recordBookingConflict(classifyConflict(e));
-                        throw e;
-                }
-                metrics.recordBookingCreated(booked.size());
-                return saved;
+        public BookingService(ShowtimeService showtimes, AccountRepository accounts, BookingRepository bookings) {
+                this(showtimes, accounts, bookings, BookingMetrics.NOOP);
         }
+
+	public Booking book(UUID customerId, UUID showtimeId, List<UUID> seatIds, Instant now) {
+		Account customer = accounts
+			.findById(customerId)
+			.orElseThrow(() -> new NotFoundException("Account not found"));
+
+		if (!customer.emailVerified()) {
+			metrics.recordBookingConflict("email_unverified");
+			throw new ConflictException("Email must be verified before booking");
+		}
+
+		if (seatIds.isEmpty() || seatIds.size() > MAX_SEATS) {
+			throw new InvalidBookingException("A Booking has 1 to " + MAX_SEATS + " Seats");
+		}
+		if (Set.copyOf(seatIds).size() != seatIds.size()) {
+			throw new InvalidBookingException("Duplicate seatIds");
+		}
+		Showtime showtime;
+		try {
+			showtime = showtimes.getScheduled(showtimeId);
+		} catch (ConflictException e) {
+			metrics.recordBookingConflict("showtime_cancelled");
+			throw e;
+		}
+		if (!now.isBefore(showtime.startsAt())) {
+			metrics.recordBookingConflict("showtime_started");
+			throw new ConflictException("Showtime has already started");
+		}
+		Map<UUID, PricedSeat> seats = showtimes.pricedSeats(showtime);
+		List<BookedSeat> booked = seatIds.stream().map(id -> {
+			PricedSeat seat = seats.get(id);
+			if (seat == null) {
+				throw new InvalidBookingException("Seat " + id + " is not in the Showtime's Auditorium");
+			}
+			return new BookedSeat(id, seat.price());
+		}).toList();
+		bookings.findLivePending(customerId, now).ifPresent(pending -> {
+			metrics.recordBookingConflict("pending_exists");
+			throw new ConflictException("Customer already has a Pending Booking " + pending.id());
+		});
+		Booking saved;
+		try {
+			saved = bookings.saveNew(new Booking(UUID.randomUUID(), customerId, showtimeId, BookingStatus.PENDING,
+				now, now.plus(HOLD), booked), now);
+		} catch (SeatsTakenException e) {
+			metrics.recordBookingConflict("seats_taken");
+			throw e;
+		} catch (ConflictException e) {
+			metrics.recordBookingConflict(classifyConflict(e));
+			throw e;
+		}
+		metrics.recordBookingCreated(booked.size());
+		return saved;
+	}
 
         /** The Customer's own Bookings, newest first. */
         public List<Booking> list(UUID customerId) {

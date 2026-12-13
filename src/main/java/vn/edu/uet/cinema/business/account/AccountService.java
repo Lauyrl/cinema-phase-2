@@ -1,5 +1,6 @@
 package vn.edu.uet.cinema.business.account;
 
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,6 +12,7 @@ public class AccountService {
 	private final PasswordHasher passwordHasher;
 	/** Checked against when the email is unknown, so both failure paths cost one hash comparison. */
 	private final String dummyHash;
+	private final EmailVerificationTokenGenerator emailVerificationTokenGenerator = new EmailVerificationTokenGenerator();
 
 	public AccountService(AccountRepository accounts, PasswordHasher passwordHasher) {
 		this.accounts = accounts;
@@ -24,8 +26,19 @@ public class AccountService {
 		if (accounts.existsByEmail(normalizedEmail)) {
 			throw new EmailTakenException();
 		}
-		return accounts.save(new Account(UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password),
-			fullName.strip(), Role.CUSTOMER));
+
+		String token = emailVerificationTokenGenerator.generate();
+		String tokenHash = emailVerificationTokenGenerator.hash(token);
+		Instant expiresAt = emailVerificationTokenGenerator.expirationTime();
+
+		System.out.println("========== EMAIL VERIFICATION ==========");
+		System.out.println("To: " + normalizedEmail);
+		System.out.println("http://localhost:8080/api/auth/verify?token=" + token);
+
+		return accounts.save(new Account(
+			UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password), fullName.strip(), Role.CUSTOMER, 
+			false, tokenHash, expiresAt
+		));
 	}
 
 	/**
@@ -41,14 +54,16 @@ public class AccountService {
 				throw new IllegalStateException("Configured admin email belongs to a " + admin.role() + " account");
 			}
 			if (!passwordHasher.matches(password, admin.passwordHash())) {
-				accounts.save(new Account(admin.id(), admin.email(), passwordHasher.hash(password), admin.fullName(),
-					Role.ADMIN));
+				accounts.save(new Account(
+					admin.id(), admin.email(), passwordHasher.hash(password), admin.fullName(), Role.ADMIN, true, null, null
+				));
 			}
 			return;
 		}
 		try {
-			accounts.save(new Account(UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password),
-				"Administrator", Role.ADMIN));
+			accounts.save(new Account(
+				UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password), "Administrator", Role.ADMIN, true, null, null
+			));
 		} catch (EmailTakenException alreadyCreatedByAnotherInstance) {
 			// Several instances starting together: whoever inserts first wins, that's fine.
 		}
@@ -71,5 +86,27 @@ public class AccountService {
 
 	private static String normalize(String email) {
 		return email.strip().toLowerCase(Locale.ROOT);
+	}
+
+	public void verifyEmail(String token) {
+		if (token == null || token.isBlank()) {
+			throw new InvalidVerificationTokenException();
+		}
+
+		String tokenHash = emailVerificationTokenGenerator.hash(token);
+
+		Account account = accounts
+			.findByVerificationTokenHash(tokenHash)
+			.orElseThrow(() -> new InvalidVerificationTokenException());
+
+		if (account.verificationTokenExpiresAt() == null || account.verificationTokenExpiresAt().isBefore(Instant.now())) {
+			throw new InvalidVerificationTokenException();
+		}
+
+		// important: emailVerified is now set as true
+		accounts.save(new Account(
+			account.id(), account.email(), account.passwordHash(), account.fullName(), account.role(), 
+			true, null, null
+		));
 	}
 }

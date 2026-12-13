@@ -11,6 +11,9 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.InMemoryAccounts;
+import vn.edu.uet.cinema.business.account.Role;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.auditorium.InMemoryAuditoriums;
@@ -33,13 +36,14 @@ class BookingServiceTest {
 	private final InMemoryAuditoriums auditoriumRows = new InMemoryAuditoriums();
 	private final InMemoryShowtimes showtimeRows = new InMemoryShowtimes(auditoriumRows);
 	private final InMemoryBookings repository = new InMemoryBookings(showtimeRows);
+	private final InMemoryAccounts accounts = new InMemoryAccounts();
 	private final AuditoriumService auditoriums = new AuditoriumService(
 		new CinemaService(new InMemoryCinemas(), auditoriumRows), auditoriumRows, showtimeRows);
 	private final ShowtimeService showtimes = new ShowtimeService(new MovieService(new InMemoryMovies(), showtimeRows),
 		auditoriums, showtimeRows, new InMemorySeatOccupancy(repository));
-	private final BookingService service = new BookingService(showtimes, repository);
+	private final BookingService service = new BookingService(showtimes, accounts, repository);
 
-	private final UUID customerId = UUID.randomUUID();
+	private final UUID customerId = verifiedCustomer();
 	private final Seat standard = new Seat(UUID.randomUUID(), "A", 1, SeatType.STANDARD);
 	private final Seat vip = new Seat(UUID.randomUUID(), "B", 1, SeatType.VIP);
 	private final Seat couple = new Seat(UUID.randomUUID(), "C", 1, SeatType.COUPLE);
@@ -126,9 +130,19 @@ class BookingServiceTest {
 	}
 
 	@Test
+	void unverifiedCustomerCannotBook() {
+		UUID unverifiedId = UUID.randomUUID();
+		accounts.save(new Account(unverifiedId, "unverified@example.com", "hash", "Unverified", Role.CUSTOMER, false,
+			"token-hash", NOW.plusSeconds(600)));
+
+		assertThatThrownBy(() -> service.book(unverifiedId, showtime.id(), List.of(standard.id()), NOW))
+			.isInstanceOf(ConflictException.class).hasMessageContaining("verified");
+	}
+
+	@Test
 	void seatsHeldOrSoldAreTakenAndNamed() {
-		Booking held = service.book(UUID.randomUUID(), showtime.id(), List.of(standard.id()), NOW);
-		Booking sold = service.book(UUID.randomUUID(), showtime.id(), List.of(vip.id()), NOW);
+		Booking held = service.book(verifiedCustomer(), showtime.id(), List.of(standard.id()), NOW);
+		Booking sold = service.book(verifiedCustomer(), showtime.id(), List.of(vip.id()), NOW);
 		service.pay(sold.customerId(), sold.id(), NOW);
 
 		assertThatThrownBy(() -> service.book(customerId, showtime.id(),
@@ -140,7 +154,7 @@ class BookingServiceTest {
 
 	@Test
 	void seatWhoseHoldLapsedIsFreeAgainAndTheLapsedHoldIsRemoved() {
-		Booking lapsed = service.book(UUID.randomUUID(), showtime.id(), List.of(standard.id()), NOW);
+		Booking lapsed = service.book(verifiedCustomer(), showtime.id(), List.of(standard.id()), NOW);
 		Instant later = lapsed.expiresAt();
 
 		service.book(customerId, showtime.id(), List.of(standard.id()), later);
@@ -150,8 +164,8 @@ class BookingServiceTest {
 
 	@Test
 	void occupancyShowsLiveHoldsAsHeldPaidSeatsAsSoldAndLapsedHoldsNotAtAll() {
-		Booking held = service.book(UUID.randomUUID(), showtime.id(), List.of(standard.id()), NOW);
-		Booking sold = service.book(UUID.randomUUID(), showtime.id(), List.of(vip.id()), NOW);
+		Booking held = service.book(verifiedCustomer(), showtime.id(), List.of(standard.id()), NOW);
+		Booking sold = service.book(verifiedCustomer(), showtime.id(), List.of(vip.id()), NOW);
 		service.pay(sold.customerId(), sold.id(), NOW);
 		InMemorySeatOccupancy occupancy = new InMemorySeatOccupancy(repository);
 
@@ -215,7 +229,7 @@ class BookingServiceTest {
 				return super.confirm(id, pending.expiresAt());
 			}
 		};
-		BookingService racing = new BookingService(showtimes, lapsing);
+		BookingService racing = new BookingService(showtimes, accounts, lapsing);
 
 		assertThatThrownBy(() -> racing.pay(customerId, pending.id(), pending.expiresAt().minusSeconds(1)))
 			.isInstanceOf(ConflictException.class);
@@ -240,7 +254,7 @@ class BookingServiceTest {
 			}
 		};
 
-		assertThat(new BookingService(showtimes, racing).pay(customerId, pending.id(), NOW))
+		assertThat(new BookingService(showtimes, accounts, racing).pay(customerId, pending.id(), NOW))
 			.isEqualTo(pending.confirmed());
 	}
 
@@ -277,8 +291,15 @@ class BookingServiceTest {
 			}
 		};
 
-		assertThatThrownBy(() -> new BookingService(showtimes, racing).abandon(customerId, pending.id()))
+		assertThatThrownBy(() -> new BookingService(showtimes, accounts, racing).abandon(customerId, pending.id()))
 			.isInstanceOf(NotFoundException.class);
+	}
+
+	private UUID verifiedCustomer() {
+		UUID id = UUID.randomUUID();
+		accounts.save(new Account(id, "customer-" + id + "@example.com", "hash", "Customer", Role.CUSTOMER, true,
+			null, null));
+		return id;
 	}
 
 	private Booking stored(BookingStatus status, Instant expiresAt) {

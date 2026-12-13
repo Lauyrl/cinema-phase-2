@@ -165,8 +165,16 @@ class RefreshTokenApiTest {
 			.andExpect(status().isCreated());
 	}
 
+	private static final java.util.concurrent.atomic.AtomicInteger CLIENT_OCTET =
+		new java.util.concurrent.atomic.AtomicInteger(1);
+
 	private String login(String email) throws Exception {
+		String ip = "10.80.1." + CLIENT_OCTET.getAndIncrement();
 		return mvc.perform(post("/api/auth/login")
+				.with(req -> {
+					req.setRemoteAddr(ip);
+					return req;
+				})
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
 			.andExpect(status().isOk())

@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,6 +21,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.uet.cinema.TestcontainersConfiguration;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.cinema.CinemaService;
@@ -46,6 +49,11 @@ class ObservabilityApiTest {
 
     @Autowired
     ShowtimeService showtimes;
+
+    @Autowired
+    AccountRepository accountRepo;
+
+    private static final AtomicInteger CLIENT_OCTET = new AtomicInteger(1);
 
     @Test
     void requestCorrelationHeaderIsGeneratedOrEchoed() throws Exception {
@@ -143,11 +151,19 @@ class ObservabilityApiTest {
                         .content("{\"email\":\"%s\",\"password\":\"password123\",\"fullName\":\"Obs User\"}"
                                 .formatted(email)))
                 .andExpect(status().isCreated());
+        Account registered = accountRepo.findByEmail(email).orElseThrow();
+        accountRepo.save(new Account(registered.id(), registered.email(), registered.passwordHash(),
+                registered.fullName(), registered.role(), true, null, null));
         return login(email, "password123");
     }
 
     private String login(String email, String password) throws Exception {
+        String ip = "10.70.1." + CLIENT_OCTET.getAndIncrement();
         String response = mvc.perform(post("/api/auth/login")
+                        .with(req -> {
+                            req.setRemoteAddr(ip);
+                            return req;
+                        })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password)))
                 .andExpect(status().isOk())

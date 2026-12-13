@@ -27,6 +27,8 @@ import org.springframework.context.annotation.Import;
 import vn.edu.uet.cinema.TestcontainersConfiguration;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.account.AccountService;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumRepository;
@@ -52,6 +54,7 @@ class BookingContentionStrategiesTest {
     @Autowired BookingService bookings;
     @Autowired SeatOccupancyReader occupancy;
     @Autowired AccountService accounts;
+    @Autowired AccountRepository accountRepo;
     @Autowired MovieService movies;
     @Autowired CinemaService cinemas;
     @Autowired AuditoriumService auditoriums;
@@ -220,8 +223,11 @@ class BookingContentionStrategiesTest {
     }
 
     private UUID customer() {
-        return accounts.registerCustomer("contention-" + UUID.randomUUID() + "@example.com", "password123", "User")
-                .id();
+        Account registered = accounts.registerCustomer("contention-" + UUID.randomUUID() + "@example.com",
+                "password123", "User");
+        accountRepo.save(new Account(registered.id(), registered.email(), registered.passwordHash(),
+                registered.fullName(), registered.role(), true, null, null));
+        return registered.id();
     }
 
     private Auditorium auditorium(int rows, int seatsPerRow) {

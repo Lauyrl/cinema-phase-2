@@ -94,12 +94,14 @@ JOIN movies_indexed AS mi ON mi.idx = p.movie_idx;
 -- 6,000 Customers sharing one valid prehashed bcrypt password
 -- ("loadtest-password"). Spring Security's BCryptPasswordEncoder accepts the
 -- $2a$ format, so no application change is needed.
-INSERT INTO account (id, email, password_hash, full_name, role)
+-- || is concatenation
+INSERT INTO account (id, email, password_hash, full_name, role, email_verified)
 SELECT gen_random_uuid(),
        'loadtest-' || g || '@loadtest.local',
        '$2a$10$HxPCwAysCl/cAKxpANoI2uw2Re2f4s8cSN4ZDMkOkP.EVhE1FO6yi',
        'Loadtest Customer ' || g,
-       'CUSTOMER'
+       'CUSTOMER',
+       TRUE
 FROM generate_series(1, 6000) AS g;
 
 COMMIT;

@@ -24,7 +24,8 @@ class RefreshTokenServiceTest {
 		tokens = new InMemoryRefreshTokens();
 		accounts = new InMemoryAccounts();
 		service = new RefreshTokenService(tokens, accounts, TTL);
-		alice = accounts.save(new Account(UUID.randomUUID(), "alice@example.com", "hash", "Alice", Role.CUSTOMER));
+		alice = accounts.save(new Account(UUID.randomUUID(), "alice@example.com", "hash", "Alice", Role.CUSTOMER,
+			true, null, null));
 	}
 
 	@Test
