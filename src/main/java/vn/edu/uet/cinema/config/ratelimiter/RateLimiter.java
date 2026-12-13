@@ -37,10 +37,7 @@ public class RateLimiter {
      * @param refillPeriod time required to replenish the bucket (refresh the rate limit)
      * @return true if the request is allowed, false if the limit is exceeded
      */
-    public boolean allow(
-        Policy policy,
-        String identifier
-    ) {
+    public boolean allow(Policy policy, String identifier) {
         // ================================================== PARAMETER VALIDATION ===========================================
         Objects.requireNonNull(policy.name, "policy must not be null");
         Objects.requireNonNull(identifier, "identifier must not be null");

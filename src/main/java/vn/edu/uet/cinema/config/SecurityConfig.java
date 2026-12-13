@@ -46,13 +46,8 @@ public class SecurityConfig {
 	private static final String[] CATALOGUE = {"/api/cinemas/**", "/api/auditoriums/**", "/api/movies/**",
 		"/api/showtimes/**"};
 
-	@Bean 
-    public RateLimitFilter rateLimitFilter(RateLimiter rateLimiter) {
-        return new RateLimitFilter(rateLimiter);
-    }
-
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http, RateLimitFilter rateLimitFilter) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, RateLimiter rateLimiter) throws Exception {
 		AuthenticationEntryPoint unauthorized = problemJson(new BearerTokenAuthenticationEntryPoint());
 		AccessDeniedHandler forbidden = problemJson(new BearerTokenAccessDeniedHandler());
 
@@ -80,7 +75,7 @@ public class SecurityConfig {
 				.jwt(jwt -> jwt.jwtAuthenticationConverter(rolesClaimConverter()))
 				.authenticationEntryPoint(unauthorized)
 				.accessDeniedHandler(forbidden))
-			.addFilterAfter(rateLimitFilter, BearerTokenAuthenticationFilter.class)
+			.addFilterAfter(new RateLimitFilter(rateLimiter), BearerTokenAuthenticationFilter.class)
 			.build();
 	}
 
