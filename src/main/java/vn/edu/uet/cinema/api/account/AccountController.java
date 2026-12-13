@@ -71,7 +71,9 @@ class AccountController {
 
 	@GetMapping("/api/auth/verify")
 	@Operation(summary = "Verify an email with an email verification token",
-		description = "Validate the existance of an account associated with the supplied token. Returns 400 if the token does not have a match in the database, or has expired")
+		description = "Validates the verification token and marks the matching account's email as verified. "
+			+ "Returns 400 if the token is missing, unknown, or expired.")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
 	ResponseEntity<Void> verify(@RequestParam String token) {
 		accounts.verifyEmail(token);
 		return ResponseEntity.noContent().build();

@@ -39,9 +39,9 @@ class BookingController {
 
 	@PostMapping("/api/bookings")
 	@Operation(summary = "Book seats", description = "Creates a 10-minute Pending hold for 1–8 unique seats in a future, "
-		+ "non-cancelled showtime. Customers can have at most one live Pending booking; taken seats, cancelled/started "
-		+ "showtimes, or an existing hold cause 409. Duplicate IDs or seats outside its auditorium are 400; an unknown "
-		+ "showtime is 404. Requires CUSTOMER.")
+		+ "non-cancelled showtime. Customers must have a verified email and can have at most one live Pending booking; "
+		+ "an unverified email, taken seats, cancelled/started showtimes, or an existing hold cause 409. Duplicate IDs "
+		+ "or seats outside its auditorium are 400; an unknown showtime is 404. Requires CUSTOMER.")
 	@ResponseStatus(HttpStatus.CREATED)
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	BookingResponse book(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BookingRequest request) {
