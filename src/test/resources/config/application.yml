@@ -4,3 +4,8 @@ app:
     password: admin12345
   jwt:
     secret: test-secret-not-for-production-0123456789
+
+logging:
+  structured:
+    format:
+      console: ""

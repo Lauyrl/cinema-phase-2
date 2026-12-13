@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.annotation.Order;
@@ -34,6 +36,7 @@ import tools.jackson.databind.exc.InvalidFormatException;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
 import vn.edu.uet.cinema.business.account.InvalidCredentialsException;
+import vn.edu.uet.cinema.business.account.InvalidRefreshTokenException;
 import vn.edu.uet.cinema.business.account.InvalidVerificationTokenException;
 import vn.edu.uet.cinema.business.auditorium.InvalidSeatLayoutException;
 import vn.edu.uet.cinema.business.booking.InvalidBookingException;
@@ -47,6 +50,7 @@ import vn.edu.uet.cinema.business.showtime.InvalidShowtimeException;
 @Order(-1)
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
+	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 	private static final String VALIDATION_DETAIL = "Request validation failed.";
 	private static final String LOGIN_VALIDATION_DETAIL = "Invalid request.";
 	private static final String UNREADABLE_DETAIL = "Request body could not be read.";
@@ -214,12 +218,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler
 	ProblemDetail conflict(ConflictException e) {
+		log.warn("Business conflict: {}", e.getMessage());
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 
 	@ExceptionHandler
 	ProblemDetail seatsTaken(SeatsTakenException e) {
-		ProblemDetail problem = conflict(e);
+		log.warn("Seat contention conflict: seatCount={}", e.seatIds().size());
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 		problem.setProperty("seatIds", e.seatIds());
 		return problem;
 	}
@@ -247,5 +253,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail invalidVerificationToken(InvalidVerificationTokenException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail invalidRefreshToken(InvalidRefreshTokenException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
 	}
 }

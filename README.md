@@ -58,7 +58,7 @@ A REST backend for a cinema chain. Admins run the catalogue of cinemas, auditori
 - OpenAPI 3.1 documentation with Swagger UI.
 - Every error in [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details format.
 - Versioned schema migrations with Flyway.
-- Health and metrics endpoints through Spring Boot Actuator.
+- Structured JSON logs (ECS) with `X-Request-Id` correlation, Prometheus metrics (`/actuator/prometheus`), OpenTelemetry tracing, and a local Prometheus + Tempo + Grafana stack.
 - A Docker image, published to GitHub Container Registry.
 
 ## Domain model
@@ -230,6 +230,18 @@ The Admin account comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD` at startup. Comp
 
 The [development guide](docs/development.md) covers running without Compose, every environment variable, a `curl` login example and the project layout.
 
+### Observability stack
+
+To run the full local observability stack (Prometheus, Grafana Tempo, and Grafana) alongside the service:
+
+```bash
+OTEL_TRACING_ENABLED=true docker compose --profile observability up --build
+```
+
+- **Structured logs & correlation:** Console logs default to ECS JSON (`LOG_FORMAT=ecs`). `RequestCorrelationFilter` propagates or generates `X-Request-Id` (MDC `requestId`) and `UserMdcInterceptor` attaches `userId` for authenticated requests, alongside OpenTelemetry `traceId`/`spanId`.
+- **Metrics & alerts:** `/actuator/prometheus` exposes JVM, Tomcat, HikariCP, HTTP percentiles, and booking lifecycle counters (`cinema_bookings_placed_total`, `cinema_bookings_seats_booked_total`, `cinema_bookings_paid_total`, `cinema_bookings_abandoned_total`, `cinema_bookings_conflicts_total`, `cinema_bookings_deadlock_retries_total`). [`observability/prometheus/alert_rules.yml`](observability/prometheus/alert_rules.yml) defines alert rules for service availability, 5xx rate, booking p95 latency, Hikari pool contention, and conflict spikes.
+- **Dashboards & traces:** Prometheus runs on `http://127.0.0.1:9090`, Tempo on `http://127.0.0.1:3200`, and Grafana (pre-provisioned with the *Cinema Booking API Overview* dashboard) on `http://127.0.0.1:3000`.
+
 ## API overview
 
 Base path: `/api`. Swagger UI and [`docs/openapi.json`](docs/openapi.json) have the full request and response schemas.
@@ -314,10 +326,10 @@ Phase 1 deliberately stops short of these; phase 2 reruns the [load test](docs/l
 | Tokens can't be revoked | High | A leaked token works for its full hour; no logout | Short-lived access tokens plus revocable refresh tokens |
 | No rate limiting | High | Login can be brute-forced and endpoints flooded | Per-IP and per-account limits |
 | One Admin | Medium | The Admin comes from env vars; no audit; rotating the password needs a restart | Admin management and an audit log |
-| Seat contention settled by the database alone | Medium | Under contention the service holds 200-400 it/s, and most database time goes to reading which Seats are taken | Cheaper seat-status reads, then compare pessimistic locking, optimistic locking and a booking queue ([ADR 0004](docs/adr/0004-seat-contention-via-unique-constraint-and-lazy-holds.md)) |
-| Seat layouts re-read every request | Medium | The most expensive browse query, though a layout never changes | Cache layouts per Auditorium |
+| Seat contention settled by the database alone | Medium | Under contention the service holds 200-400 it/s, and most database time goes to reading which Seats are taken | Addressed in Phase 2 (`feat/seat-contention-optimization`): added `V11` booking/seat indexes, targeted `findTakenSeatIds` & fast-path checks, split lapsed-hold deletes, and pluggable `UNIQUE_CONSTRAINT` / `PESSIMISTIC_LOCK` / `OPTIMISTIC_LOCK` / `BOOKING_QUEUE` strategies ([ADR 0008](docs/adr/0008-seat-contention-optimizations-and-pluggable-strategies.md)) |
+| Seat layouts re-read every request | Medium | The most expensive browse query, though a layout never changes | Addressed in Phase 2 (`feat/seat-contention-optimization`): bounded in-memory layout cache in `JpaAuditoriumRepository` |
 | Single instance | Medium | No failover or horizontal scaling; CI publishes an image but nothing deploys it | Several instances behind a load balancer |
-| Thin observability | Low | Health and metrics only | Tracing, structured logs, alerts |
+| Thin observability | Low | Health and metrics only | Addressed in Phase 2 (`feat/observability`): ECS JSON logs, `X-Request-Id` correlation, Prometheus + custom booking metrics, OpenTelemetry tracing (Tempo), Grafana dashboard, and alert rules |
 | No pagination | Low | `GET /movies`, `/cinemas` and `/bookings` return every row | `page` and `size` parameters |
 
 ## Documentation

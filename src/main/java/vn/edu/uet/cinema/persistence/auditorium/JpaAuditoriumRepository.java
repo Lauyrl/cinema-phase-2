@@ -60,7 +60,9 @@ class JpaAuditoriumRepository implements AuditoriumRepository {
 	@Transactional
 	public Auditorium save(Auditorium auditorium) {
 		try {
-			return jpa.saveAndFlush(AuditoriumEntity.from(auditorium)).toAuditorium();
+			Auditorium saved = jpa.saveAndFlush(AuditoriumEntity.from(auditorium)).toAuditorium();
+			auditoriumCache.put(saved.id(), saved);
+			return saved;
 		} catch (DataIntegrityViolationException e) {
 			if (hasConstraint(e, "uq_auditorium_cinema_name")) {
 				throw new AuditoriumNameTakenException();

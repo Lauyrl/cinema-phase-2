@@ -132,8 +132,35 @@ class BookingApiTest {
 			.andExpect(jsonPath("$[0].status").value("SOLD"));
 		perform(get("/api/bookings").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$[*].id").value(contains(id)))
-			.andExpect(jsonPath("$[0].status").value("CONFIRMED"));
+			.andExpect(jsonPath("$.items[*].id").value(contains(id)))
+			.andExpect(jsonPath("$.items[0].status").value("CONFIRMED"));
+	}
+
+	@Test
+	void customerBookingsEndpointSupportsPagination() throws Exception {
+		Auditorium hall = auditorium();
+		UUID showtimeId = showtime(hall);
+		String token = customer();
+		String firstId = hold(token, showtimeId, hall.seats().get(0).id());
+		perform(post("/api/bookings/" + firstId + "/payment").header("Authorization", "Bearer " + token))
+			.andExpect(status().isOk());
+		String secondId = hold(token, showtimeId, hall.seats().get(1).id());
+
+		perform(get("/api/bookings?page=1&size=1").header("Authorization", "Bearer " + token))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items.length()").value(1))
+			.andExpect(jsonPath("$.items[0].id").value(secondId))
+			.andExpect(jsonPath("$.page").value(1))
+			.andExpect(jsonPath("$.size").value(1))
+			.andExpect(jsonPath("$.totalItems").value(2))
+			.andExpect(jsonPath("$.totalPages").value(2));
+
+		perform(get("/api/bookings?page=2&size=1").header("Authorization", "Bearer " + token))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items.length()").value(1))
+			.andExpect(jsonPath("$.items[0].id").value(firstId))
+			.andExpect(jsonPath("$.page").value(2))
+			.andExpect(jsonPath("$.totalItems").value(2));
 	}
 
 	@Test
@@ -149,9 +176,9 @@ class BookingApiTest {
 
 		perform(get("/api/bookings").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$[0].id").value(id))
-			.andExpect(jsonPath("$[0].status").value("REFUNDED"))
-			.andExpect(jsonPath("$[0].totalPrice").value(100_000));
+			.andExpect(jsonPath("$.items[0].id").value(id))
+			.andExpect(jsonPath("$.items[0].status").value("REFUNDED"))
+			.andExpect(jsonPath("$.items[0].totalPrice").value(100_000));
 		perform(delete("/api/bookings/" + id).header("Authorization", "Bearer " + token))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.detail").value(containsString("REFUNDED")));
@@ -171,7 +198,8 @@ class BookingApiTest {
 		perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
 			.andExpect(status().isNotFound());
 		perform(get("/api/bookings").header("Authorization", "Bearer " + token))
-			.andExpect(jsonPath("$").isEmpty());
+			.andExpect(jsonPath("$.items").isEmpty())
+			.andExpect(jsonPath("$.totalItems").value(0));
 		perform(post("/api/bookings").header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, hall.seats().get(1).id())))
 			.andExpect(status().isConflict())
@@ -205,7 +233,7 @@ class BookingApiTest {
 			Instant.now().minus(11, ChronoUnit.MINUTES)).id();
 
 		perform(get("/api/bookings").header("Authorization", "Bearer " + token))
-			.andExpect(jsonPath("$[0].status").value("EXPIRED"));
+			.andExpect(jsonPath("$.items[0].status").value("EXPIRED"));
 		perform(post("/api/bookings/" + id + "/payment").header("Authorization", "Bearer " + token))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.detail").value(containsString("EXPIRED")));
@@ -226,7 +254,8 @@ class BookingApiTest {
 			.andExpect(status().isNotFound());
 		perform(get("/api/bookings").header("Authorization", "Bearer " + other))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$").isEmpty());
+			.andExpect(jsonPath("$.items").isEmpty())
+			.andExpect(jsonPath("$.totalItems").value(0));
 	}
 
 	@Test

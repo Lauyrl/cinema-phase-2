@@ -1,7 +1,9 @@
 package vn.edu.uet.cinema.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.when;
+import vn.edu.uet.cinema.business.PageResult;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -28,6 +30,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.uet.cinema.CinemaApplication;
 import vn.edu.uet.cinema.business.account.AccountService;
+import vn.edu.uet.cinema.business.account.RefreshTokenService;
+import vn.edu.uet.cinema.business.audit.AuditLogService;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.booking.BookingService;
 import vn.edu.uet.cinema.business.cinema.CinemaService;
@@ -47,6 +51,8 @@ class OpenApiContractTest {
 	private static final Map<String, String> SUCCESS_RESPONSES = Map.ofEntries(
 		Map.entry("POST /api/auth/register", "201"),
 		Map.entry("GET /api/auth/verify", "204"),
+		Map.entry("POST /api/auth/logout", "204"),
+		Map.entry("POST /api/auth/logout-all", "204"),
 		Map.entry("POST /api/cinemas", "201"),
 		Map.entry("DELETE /api/cinemas/{id}", "204"),
 		Map.entry("POST /api/cinemas/{id}/auditoriums", "201"),
@@ -61,6 +67,9 @@ class OpenApiContractTest {
 		Map.entry("POST /api/auth/register", Set.of("400", "401", "409")),
 		Map.entry("POST /api/auth/login", Set.of("400", "401")),
 		Map.entry("GET /api/auth/verify", Set.of("400")),
+		Map.entry("POST /api/auth/refresh", Set.of("400", "401")),
+		Map.entry("POST /api/auth/logout", Set.of("400", "401")),
+		Map.entry("POST /api/auth/logout-all", Set.of("401")),
 		Map.entry("GET /api/me", Set.of("401", "404")),
 		Map.entry("POST /api/cinemas", Set.of("400", "401", "403")),
 		Map.entry("GET /api/cinemas", Set.of("401")),
@@ -86,13 +95,18 @@ class OpenApiContractTest {
 		Map.entry("GET /api/bookings", Set.of("401", "403")),
 		Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
 		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
-		Map.entry("DELETE /api/bookings/{id}", Set.of("400", "401", "403", "404", "409")));
+		Map.entry("DELETE /api/bookings/{id}", Set.of("400", "401", "403", "404", "409")),
+                Map.entry("GET /api/admin/audit-logs", Set.of("401", "403")));
 
 	@Autowired
 	MockMvc mvc;
 
 	@MockitoBean
 	AccountService accounts;
+	@MockitoBean
+	RefreshTokenService refreshTokens;
+        @MockitoBean
+        AuditLogService auditLogs;
 	@MockitoBean
 	CinemaService cinemas;
 	@MockitoBean
@@ -123,9 +137,9 @@ class OpenApiContractTest {
 		Map<String, Object> validationProblem = map(schemas.get("ValidationProblem"));
 		Map<String, Object> properties = map(validationProblem.get("properties"));
 
-		assertThat(ERROR_MATRIX).hasSize(29);
+		assertThat(ERROR_MATRIX).hasSize(33);
 		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
-			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(29);
+			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(33);
 		assertThat(api.get("security")).isNull();
 		assertThat(properties).containsKeys("type", "title", "status", "detail", "instance", "errors", "seatIds");
 		assertThat(new HashSet<>((List<?>) validationProblem.get("required")))
@@ -174,15 +188,16 @@ class OpenApiContractTest {
 					}
 				}
 			}
-			boolean shouldRequireBearer = path.equals("/api/me") || path.startsWith("/api/bookings")
+			boolean shouldRequireBearer = path.equals("/api/me") || path.equals("/api/auth/logout-all")
+				|| path.startsWith("/api/bookings") || path.startsWith("/api/admin")
 				|| !method.equals("get") && !path.startsWith("/api/auth/");
 			assertThat(operation.containsKey("security")).as(expected.getKey()).isEqualTo(shouldRequireBearer);
 			if (shouldRequireBearer) {
 				secured++;
 			}
 		}
-		assertThat(secured).isEqualTo(17);
-		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings");
+		assertThat(secured).isEqualTo(19);
+		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings", "Admin Audit Logs");
 		assertSecurityProblemExamples(responses);
 
 		assertRequestExamples(schemas, "RegisterRequest", "email", "password", "fullName");
@@ -280,7 +295,7 @@ class OpenApiContractTest {
 
 	@Test
 	void publicCatalogueAllowsAnonymousRequestsButRejectsAnInvalidBearerToken() throws Exception {
-		when(cinemas.list()).thenReturn(List.of());
+		when(cinemas.list(anyInt(), anyInt())).thenReturn(PageResult.of(List.of(), 1, 20, 0));
 		mvc.perform(get("/api/cinemas")).andExpect(status().isOk());
 		mvc.perform(get("/api/cinemas").header("Authorization", "Bearer invalid"))
 			.andExpect(status().isUnauthorized())
@@ -350,6 +365,7 @@ class OpenApiContractTest {
 		"org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration"})
 	@ComponentScan(basePackages = {
 		"vn.edu.uet.cinema.api.account",
+                "vn.edu.uet.cinema.api.audit",
 		"vn.edu.uet.cinema.api.auditorium",
 		"vn.edu.uet.cinema.api.booking",
 		"vn.edu.uet.cinema.api.cinema",
