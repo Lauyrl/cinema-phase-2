@@ -10,8 +10,7 @@ public final class SeatLayout {
 
 	private static final int MAX_SEATS = 10_000;
 
-	private SeatLayout() {
-	}
+	private SeatLayout() {}
 
 	public static List<Seat> generate(int rows, int seatsPerRow, List<String> vipRows,
 		List<String> coupleRows) {

@@ -2,12 +2,17 @@ package vn.edu.uet.cinema.persistence.auditorium;
 
 import static vn.edu.uet.cinema.persistence.ConstraintViolations.hasConstraint;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumNameTakenException;
@@ -16,7 +21,14 @@ import vn.edu.uet.cinema.business.auditorium.AuditoriumRepository;
 @Repository
 class JpaAuditoriumRepository implements AuditoriumRepository {
 
+	private static final long CACHE_SIZE = 100;
+	private static final Duration CACHE_DURATION = Duration.ofHours(2);
+
 	private final AuditoriumEntityRepository jpa;
+	private final Cache<UUID, Optional<Auditorium>> auditoriumCache = Caffeine.newBuilder()
+		.maximumSize(CACHE_SIZE)
+		.expireAfterAccess(CACHE_DURATION)
+		.build();
 
 	JpaAuditoriumRepository(AuditoriumEntityRepository jpa) {
 		this.jpa = jpa;
@@ -31,7 +43,7 @@ class JpaAuditoriumRepository implements AuditoriumRepository {
 	@Override
 	@Transactional(readOnly = true)
 	public Optional<Auditorium> findById(UUID id) {
-		return jpa.findById(id).map(AuditoriumEntity::toAuditorium);
+		return getCachedAuditorium(id);
 	}
 
 	@Override
@@ -63,11 +75,18 @@ class JpaAuditoriumRepository implements AuditoriumRepository {
 		try {
 			jpa.deleteById(id);
 			jpa.flush();
+			auditoriumCache.invalidate(id);
 		} catch (DataIntegrityViolationException e) {
 			if (hasConstraint(e, "fk_showtime_auditorium")) {
 				throw new ConflictException("Auditorium has Showtimes");
 			}
 			throw e;
 		}
+	}
+
+	public Optional<Auditorium> getCachedAuditorium(UUID id) {
+		return auditoriumCache.get(id, key -> jpa.findById(key)
+			.map(AuditoriumEntity::toAuditorium));
+			//.orElseThrow(() -> new NotFoundException("Auditorium not found")));
 	}
 }
