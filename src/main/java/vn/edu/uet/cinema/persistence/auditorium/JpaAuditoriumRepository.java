@@ -25,7 +25,7 @@ class JpaAuditoriumRepository implements AuditoriumRepository {
 	private static final Duration CACHE_DURATION = Duration.ofHours(2);
 
 	private final AuditoriumEntityRepository jpa;
-	private final Cache<UUID, Optional<Auditorium>> auditoriumCache = Caffeine.newBuilder()
+	private final Cache<UUID, Auditorium> auditoriumCache = Caffeine.newBuilder()
 		.maximumSize(CACHE_SIZE)
 		.expireAfterAccess(CACHE_DURATION)
 		.build();
@@ -84,9 +84,14 @@ class JpaAuditoriumRepository implements AuditoriumRepository {
 		}
 	}
 
-	public Optional<Auditorium> getCachedAuditorium(UUID id) {
-		return auditoriumCache.get(id, key -> jpa.findById(key)
-			.map(AuditoriumEntity::toAuditorium));
-			//.orElseThrow(() -> new NotFoundException("Auditorium not found")));
+	private Optional<Auditorium> getCachedAuditorium(UUID id) {
+		return Optional.ofNullable(
+			auditoriumCache.get(
+				id, key -> jpa
+						.findById(key)                         // Optional.empty() if not found
+						.map(AuditoriumEntity::toAuditorium)   // Optional.empty().map(...) = Optional.empty()
+						.orElse(null)                          // caffiene does not cache null values
+			)
+		);
 	}
 }
