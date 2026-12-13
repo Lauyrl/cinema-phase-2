@@ -5,7 +5,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import vn.edu.uet.cinema.business.NotFoundException;
-import vn.edu.uet.cinema.config.EmailVerificationTokenGenerator;
 
 public class AccountService {
 
@@ -63,7 +62,7 @@ public class AccountService {
 		}
 		try {
 			accounts.save(new Account(
-				UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password), "Administrator", Role.ADMIN, false, null, null
+				UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password), "Administrator", Role.ADMIN, true, null, null
 			));
 		} catch (EmailTakenException alreadyCreatedByAnotherInstance) {
 			// Several instances starting together: whoever inserts first wins, that's fine.
@@ -90,13 +89,17 @@ public class AccountService {
 	}
 
 	public void verifyEmail(String token) {
+		if (token == null || token.isBlank()) {
+			throw new InvalidVerificationTokenException();
+		}
+
 		String tokenHash = emailVerificationTokenGenerator.hash(token);
 
 		Account account = accounts
 			.findByVerificationTokenHash(tokenHash)
 			.orElseThrow(() -> new InvalidVerificationTokenException());
 
-		if (account.verificationTokenExpiresAt().isBefore(Instant.now())) {
+		if (account.verificationTokenExpiresAt() == null || account.verificationTokenExpiresAt().isBefore(Instant.now())) {
 			throw new InvalidVerificationTokenException();
 		}
 

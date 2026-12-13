@@ -2,6 +2,7 @@ package vn.edu.uet.cinema.business.account;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,6 +38,6 @@ public class InMemoryAccounts implements AccountRepository {
 
 	@Override
 	public Optional<Account> findByVerificationTokenHash(String tokenHash) {
-		return rows.values().stream().filter(a -> a.verificationTokenHash().equals(tokenHash)).findFirst();
+		return rows.values().stream().filter(a -> Objects.equals(a.verificationTokenHash(), tokenHash)).findFirst();
 	}
 }

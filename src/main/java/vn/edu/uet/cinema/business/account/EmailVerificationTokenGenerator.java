@@ -1,4 +1,4 @@
-package vn.edu.uet.cinema.config;
+package vn.edu.uet.cinema.business.account;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
