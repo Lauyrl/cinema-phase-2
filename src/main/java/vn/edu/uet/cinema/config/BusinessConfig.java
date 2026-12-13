@@ -51,8 +51,8 @@ class BusinessConfig {
 	}
 
 	@Bean
-	BookingService bookingService(ShowtimeService showtimes, BookingRepository bookings) {
-		return new BookingService(showtimes, bookings);
+	BookingService bookingService(ShowtimeService showtimes, AccountRepository accounts, BookingRepository bookings) {
+		return new BookingService(showtimes, accounts, bookings);
 	}
 
 	/** Admins are never self-registered: the one Admin comes from ADMIN_EMAIL / ADMIN_PASSWORD. */

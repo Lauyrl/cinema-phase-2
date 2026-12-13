@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.UUID;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.showtime.PricedSeat;
 import vn.edu.uet.cinema.business.showtime.Showtime;
 import vn.edu.uet.cinema.business.showtime.ShowtimeService;
@@ -18,14 +20,24 @@ public class BookingService {
 	private static final int MAX_SEATS = 8;
 
 	private final ShowtimeService showtimes;
+	private final AccountRepository accounts;
 	private final BookingRepository bookings;
 
-	public BookingService(ShowtimeService showtimes, BookingRepository bookings) {
+	public BookingService(ShowtimeService showtimes, AccountRepository accounts, BookingRepository bookings) {
 		this.showtimes = showtimes;
+		this.accounts = accounts;
 		this.bookings = bookings;
 	}
 
 	public Booking book(UUID customerId, UUID showtimeId, List<UUID> seatIds, Instant now) {
+		Account customer = accounts
+			.findById(customerId)
+			.orElseThrow(() -> new NotFoundException("Account not found"));
+
+		if (!customer.emailVerified()) {
+			throw new ConflictException("Email must be verified before booking");
+		}
+
 		if (seatIds.isEmpty() || seatIds.size() > MAX_SEATS) {
 			throw new InvalidBookingException("A Booking has 1 to " + MAX_SEATS + " Seats");
 		}

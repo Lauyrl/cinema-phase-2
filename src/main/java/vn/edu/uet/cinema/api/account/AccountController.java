@@ -13,11 +13,13 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.uet.cinema.business.account.Account;
@@ -65,6 +67,14 @@ class AccountController {
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	AccountResponse me(@AuthenticationPrincipal Jwt jwt) {
 		return AccountResponse.from(accounts.get(UUID.fromString(jwt.getSubject())));
+	}
+
+	@GetMapping("/api/auth/verify")
+	@Operation(summary = "Verify an email with an email verification token",
+		description = "Validate the existance of an account associated with the supplied token. Returns 400 if the token does not have a match in the database, or has expired")
+	ResponseEntity<Void> verify(@RequestParam String token) {
+		accounts.verifyEmail(token);
+		return ResponseEntity.noContent().build();
 	}
 
 	// BCrypt only reads the first 72 bytes of a password.

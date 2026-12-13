@@ -34,4 +34,9 @@ public class InMemoryAccounts implements AccountRepository {
 		rows.put(account.id(), account);
 		return account;
 	}
+
+	@Override
+	public Optional<Account> findByVerificationTokenHash(String tokenHash) {
+		return rows.values().stream().filter(a -> a.verificationTokenHash().equals(tokenHash)).findFirst();
+	}
 }

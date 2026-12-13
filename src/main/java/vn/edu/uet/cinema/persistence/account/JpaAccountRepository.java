@@ -41,4 +41,9 @@ class JpaAccountRepository implements AccountRepository {
 			throw new EmailTakenException();
 		}
 	}
+
+	@Override
+	public Optional<Account> findByVerificationTokenHash(String tokenHash) {
+		return jpa.findByVerificationTokenHash(tokenHash).map(AccountEntity::toAccount);
+	}
 }

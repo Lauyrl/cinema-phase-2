@@ -11,6 +11,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.account.InMemoryAccounts;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.auditorium.InMemoryAuditoriums;
@@ -33,11 +34,12 @@ class BookingServiceTest {
 	private final InMemoryAuditoriums auditoriumRows = new InMemoryAuditoriums();
 	private final InMemoryShowtimes showtimeRows = new InMemoryShowtimes(auditoriumRows);
 	private final InMemoryBookings repository = new InMemoryBookings(showtimeRows);
+	private final InMemoryAccounts accounts = new InMemoryAccounts();
 	private final AuditoriumService auditoriums = new AuditoriumService(
 		new CinemaService(new InMemoryCinemas(), auditoriumRows), auditoriumRows, showtimeRows);
 	private final ShowtimeService showtimes = new ShowtimeService(new MovieService(new InMemoryMovies(), showtimeRows),
 		auditoriums, showtimeRows, new InMemorySeatOccupancy(repository));
-	private final BookingService service = new BookingService(showtimes, repository);
+	private final BookingService service = new BookingService(showtimes, accounts, repository);
 
 	private final UUID customerId = UUID.randomUUID();
 	private final Seat standard = new Seat(UUID.randomUUID(), "A", 1, SeatType.STANDARD);
@@ -215,7 +217,7 @@ class BookingServiceTest {
 				return super.confirm(id, pending.expiresAt());
 			}
 		};
-		BookingService racing = new BookingService(showtimes, lapsing);
+		BookingService racing = new BookingService(showtimes, accounts, lapsing);
 
 		assertThatThrownBy(() -> racing.pay(customerId, pending.id(), pending.expiresAt().minusSeconds(1)))
 			.isInstanceOf(ConflictException.class);
@@ -240,7 +242,7 @@ class BookingServiceTest {
 			}
 		};
 
-		assertThat(new BookingService(showtimes, racing).pay(customerId, pending.id(), NOW))
+		assertThat(new BookingService(showtimes, accounts, racing).pay(customerId, pending.id(), NOW))
 			.isEqualTo(pending.confirmed());
 	}
 
@@ -277,7 +279,7 @@ class BookingServiceTest {
 			}
 		};
 
-		assertThatThrownBy(() -> new BookingService(showtimes, racing).abandon(customerId, pending.id()))
+		assertThatThrownBy(() -> new BookingService(showtimes, accounts, racing).abandon(customerId, pending.id()))
 			.isInstanceOf(NotFoundException.class);
 	}
 
