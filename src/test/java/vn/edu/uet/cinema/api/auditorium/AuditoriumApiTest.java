@@ -66,6 +66,7 @@ class AuditoriumApiTest {
 			.andExpect(status().isConflict());
 		mvc.perform(delete("/api/auditoriums/" + auditorium).header("Authorization", "Bearer " + admin))
 			.andExpect(status().isNoContent());
+		mvc.perform(get("/api/auditoriums/" + auditorium)).andExpect(status().isNotFound());
 		mvc.perform(delete("/api/cinemas/" + cinema).header("Authorization", "Bearer " + admin))
 			.andExpect(status().isNoContent());
 	}
@@ -127,8 +128,15 @@ class AuditoriumApiTest {
 		return JsonPath.read(body, "$.id");
 	}
 
+	private static final java.util.concurrent.atomic.AtomicInteger CLIENT_OCTET =
+		new java.util.concurrent.atomic.AtomicInteger(1);
+
 	private String token(String email, String password) throws Exception {
-		String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+		String ip = "10.50.1." + CLIENT_OCTET.getAndIncrement();
+		String body = mvc.perform(post("/api/auth/login").with(req -> {
+				req.setRemoteAddr(ip);
+				return req;
+			}).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		return JsonPath.read(body, "$.accessToken");
