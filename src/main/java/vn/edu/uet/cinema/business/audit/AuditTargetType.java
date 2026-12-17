@@ -4,5 +4,6 @@ public enum AuditTargetType {
     MOVIE,
     CINEMA,
     AUDITORIUM,
-    SHOWTIME
+    SHOWTIME,
+    ACCOUNT
 }
