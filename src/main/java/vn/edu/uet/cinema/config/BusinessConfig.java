@@ -73,7 +73,7 @@ class BusinessConfig {
         return new BookingService(showtimes, accounts, bookings, metrics);
     }
 
-    /** Admins are never self-registered: the one Admin comes from ADMIN_EMAIL / ADMIN_PASSWORD. */
+    /** Seeds the initial Admin from ADMIN_EMAIL / ADMIN_PASSWORD only when no Admin exists yet. */
     @Bean
     ApplicationRunner adminBootstrap(AccountService accounts, @Value("${app.admin.email}") String email,
             @Value("${app.admin.password}") String password) {
