@@ -70,7 +70,10 @@ public class OpenApiConfig {
             Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
             Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
             Map.entry("DELETE /api/bookings/{id}", Set.of("400", "401", "403", "404", "409")),
-            Map.entry("GET /api/admin/audit-logs", Set.of("401", "403")));
+            Map.entry("GET /api/admin/audit-logs", Set.of("401", "403")),
+            Map.entry("POST /api/me/password", Set.of("400", "401", "404")),
+            Map.entry("GET /api/admin/admins", Set.of("401", "403")),
+            Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 
     @Bean
     OpenApiCustomizer validationProblemSchema() {
@@ -105,6 +108,8 @@ public class OpenApiConfig {
         }
         Map<String, Set<String>> nonblankFields = Map.of(
                 "RegisterRequest", Set.of("email", "fullName"),
+                "ChangePasswordRequest", Set.of("currentPassword"),
+                "CreateAdminRequest", Set.of("email", "fullName"),
                 "LoginRequest", Set.of("email", "password"),
                 "CinemaRequest", Set.of("name", "address"),
                 "AuditoriumRequest", Set.of("name"),
