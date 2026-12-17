@@ -53,6 +53,8 @@ class OpenApiContractTest {
 		Map.entry("GET /api/auth/verify", "204"),
 		Map.entry("POST /api/auth/logout", "204"),
 		Map.entry("POST /api/auth/logout-all", "204"),
+Map.entry("POST /api/me/password", "204"),
+Map.entry("POST /api/admin/admins", "201"),
 		Map.entry("POST /api/cinemas", "201"),
 		Map.entry("DELETE /api/cinemas/{id}", "204"),
 		Map.entry("POST /api/cinemas/{id}/auditoriums", "201"),
@@ -96,7 +98,10 @@ class OpenApiContractTest {
 		Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
 		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
 		Map.entry("DELETE /api/bookings/{id}", Set.of("400", "401", "403", "404", "409")),
-                Map.entry("GET /api/admin/audit-logs", Set.of("401", "403")));
+                Map.entry("GET /api/admin/audit-logs", Set.of("401", "403")),
+Map.entry("POST /api/me/password", Set.of("400", "401", "404")),
+Map.entry("GET /api/admin/admins", Set.of("401", "403")),
+Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 
 	@Autowired
 	MockMvc mvc;
@@ -137,9 +142,9 @@ class OpenApiContractTest {
 		Map<String, Object> validationProblem = map(schemas.get("ValidationProblem"));
 		Map<String, Object> properties = map(validationProblem.get("properties"));
 
-		assertThat(ERROR_MATRIX).hasSize(33);
+		assertThat(ERROR_MATRIX).hasSize(36);
 		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
-			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(33);
+			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(36);
 		assertThat(api.get("security")).isNull();
 		assertThat(properties).containsKeys("type", "title", "status", "detail", "instance", "errors", "seatIds");
 		assertThat(new HashSet<>((List<?>) validationProblem.get("required")))
@@ -196,8 +201,8 @@ class OpenApiContractTest {
 				secured++;
 			}
 		}
-		assertThat(secured).isEqualTo(19);
-		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings", "Admin Audit Logs");
+		assertThat(secured).isEqualTo(22);
+		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings", "Admin Audit Logs", "Admin Management");
 		assertSecurityProblemExamples(responses);
 
 		assertRequestExamples(schemas, "RegisterRequest", "email", "password", "fullName");
