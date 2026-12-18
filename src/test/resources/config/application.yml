@@ -4,6 +4,14 @@ app:
     password: admin12345
   jwt:
     secret: test-secret-not-for-production-0123456789
+  payment:
+    default-provider: MOCK
+    vnpay:
+      tmn-code: TESTTMN01
+      hash-secret: test-vnpay-hmac-sha512-secret-key-0123456789
+      return-url: http://localhost:8080/api/payments/vnpay/return
+    refund-worker:
+      enabled: false
 
 logging:
   structured:
