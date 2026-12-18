@@ -55,8 +55,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/logout-all").authenticated()
-                        .requestMatchers("/api/auth/**", "/error", "/actuator/health", "/swagger-ui.html", "/swagger-ui/**",
-                                "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
+                        .requestMatchers("/api/auth/**", "/api/payments/vnpay/**", "/error", "/actuator/health",
+                                "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
                         // Exposed for internal Prometheus scraping; restrict at the network/ingress layer in production.
                         .requestMatchers("/actuator/prometheus").permitAll()
                         .requestMatchers(GET, CATALOGUE).permitAll()
