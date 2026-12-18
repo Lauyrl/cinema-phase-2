@@ -49,3 +49,23 @@ groups:
         annotations:
           summary: "Elevated booking conflict rate"
           description: "Booking conflicts exceeded 5/s over the last 5 minutes."
+
+      - alert: HighPaymentFailureRate
+        expr: >
+          (sum(rate(cinema_payments_failed_total{job="cinema-api"}[5m]))
+          / clamp_min(sum(rate(cinema_payments_initiated_total{job="cinema-api"}[5m])), 0.001)) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High payment failure rate (> 10%)"
+          description: "More than 10% of initiated payments failed over the last 5 minutes."
+
+      - alert: PaymentRefundFailed
+        expr: increase(cinema_refunds_failed_total{job="cinema-api"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Payment refund permanently failed"
+          description: "One or more refunds in the outbox exhausted retry attempts and require manual intervention."

@@ -15,6 +15,10 @@ x-app-common: &app-common
     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://tempo:4318/v1/traces}
     TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
     BOOKING_CONTENTION_STRATEGY: ${BOOKING_CONTENTION_STRATEGY:-PESSIMISTIC_LOCK}
+    PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-MOCK}
+    VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+    VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+    VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8080/api/payments/vnpay/return}
   healthcheck:
     test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
     interval: 10s
