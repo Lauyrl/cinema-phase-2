@@ -249,9 +249,10 @@ Base path: `/api`. Swagger UI và [`docs/openapi.json`](docs/openapi.json) có �
 | | `GET /showtimes/{id}`, `GET /showtimes/{id}/seats` | Public |
 | | `POST /showtimes`, `DELETE /showtimes/{id}` | Admin |
 | | `POST /showtimes/{id}/cancellation` | Admin |
-| **Bookings** | `GET /bookings`, `GET /bookings/{id}` | Khách hàng |
+| **Bookings** | `GET /bookings`, `GET /bookings/{id}`, `GET /bookings/{id}/payments` | Khách hàng |
 | | `POST /bookings`, `DELETE /bookings/{id}` | Khách hàng |
 | | `POST /bookings/{id}/payment` | Khách hàng |
+| **Payments** | `GET /payments/vnpay/ipn`, `GET /payments/vnpay/return` | Public (HMAC-SHA512) |
 
 Đăng nhập trả về một bearer token có hiệu lực một giờ; gửi token qua header `Authorization: Bearer <token>`. Mọi lỗi đều có dạng `application/problem+json`:
 
@@ -259,6 +260,7 @@ Base path: `/api`. Swagger UI và [`docs/openapi.json`](docs/openapi.json) có �
 |---|---|
 | `400` | Body hoặc tham số của request không hợp lệ |
 | `401` | Thiếu token, token sai hoặc đã hết hạn |
+| `402` | Cổng thanh toán từ chối giao dịch |
 | `403` | Đã xác thực nhưng không có role cần thiết |
 | `404` | Không tìm thấy tài nguyên (kể cả đơn đặt vé của khách hàng khác) |
 | `409` | Vi phạm quy tắc nghiệp vụ, ví dụ ghế đã có người lấy, suất chiếu chồng giờ, Hold đã hết hạn |
@@ -307,18 +309,18 @@ GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) chạy với mỗi pull re
 
 Phase 1 cố ý chưa làm những việc dưới đây; phase 2 sẽ chạy lại [load test](docs/loadtest-baseline.vi.md) để đo tác động của từng thay đổi.
 
-| Vấn đề | Mức độ | Tác động | Hướng xử lý ở phase 2 |
+| Vấn đề | Mức độ | Tác động | Trạng thái ở phase 2 |
 |---|---|---|---|
-| Giữ ghế mà không mua | Cao | Nhiều tài khoản miễn phí có thể cùng nhau giữ ghế của một suất chiếu mà không thanh toán | Giới hạn số lần giữ ghế, xác minh email trước khi đặt vé |
-| Thanh toán giả lập | Cao | Chưa có cổng thanh toán: thanh toán không thể thất bại và hoàn tiền không chuyển tiền thật | Tích hợp cổng thanh toán; thu tiền và hoàn tiền phải idempotent |
-| Không thu hồi được token | Cao | Token bị lộ vẫn dùng được hết một giờ; không có logout | Access token thời hạn ngắn kèm refresh token thu hồi được |
-| Không có rate limit | Cao | Mật khẩu có thể bị brute-force và các endpoint có thể bị làm ngập | Giới hạn theo IP và theo tài khoản |
-| Chỉ có một Admin | Trung bình | Admin lấy từ biến môi trường; không có audit; đổi mật khẩu phải khởi động lại | Quản lý Admin và audit log |
-| Tranh chấp ghế chỉ do database xử lý | Trung bình | Khi có tranh chấp, service giữ được 200-400 it/s, và phần lớn thời gian database dành cho việc đọc ghế nào đã có người lấy | Đọc trạng thái ghế rẻ hơn, sau đó so sánh pessimistic locking, optimistic locking và hàng đợi đặt vé ([ADR 0004](docs/adr/0004-seat-contention-via-unique-constraint-and-lazy-holds.vi.md)) |
-| Sơ đồ ghế bị đọc lại ở mỗi request | Trung bình | Truy vấn tốn nhất của browse, dù sơ đồ ghế không bao giờ đổi | Cache sơ đồ ghế theo từng phòng chiếu |
-| Chỉ một instance | Trung bình | Không có failover hay horizontal scaling; CI publish image nhưng chưa có gì deploy nó | Nhiều instance đứng sau một load balancer |
-| Observability còn mỏng | Thấp | Chỉ có health và metrics | Tracing, structured log, cảnh báo |
-| Không phân trang | Thấp | `GET /movies`, `/cinemas` và `/bookings` trả về mọi dòng | Tham số `page` và `size` |
+| Giữ ghế mà không mua | Cao | Nhiều tài khoản miễn phí có thể cùng nhau giữ ghế của một suất chiếu mà không thanh toán | Đã xử lý: bắt buộc xác minh email trước khi đặt (`GET /api/auth/verify`) và rate limit riêng cho giữ ghế (`hold-ip`) |
+| Thanh toán giả lập | Cao | Chưa có cổng thanh toán: thanh toán không thể thất bại và hoàn tiền không chuyển tiền thật | Đã xử lý: `PaymentGateway` dạng pluggable (`MOCK` đồng bộ có mô phỏng lỗi & `VNPAY` Sandbox bất đồng bộ kèm IPN/Return ký HMAC-SHA512), `Idempotency-Key`, compensating refund và `payment_refund` transactional outbox dùng `SKIP LOCKED` ([ADR 0011](docs/adr/0011-pluggable-payment-gateway-and-refund-outbox.vi.md)) |
+| Không thu hồi được token | Cao | Token bị lộ vẫn dùng được hết một giờ; không có logout | Đã xử lý: access token ngắn hạn (`15m`) + refresh token thu hồi được có rotation & reuse detection ([ADR 0009](docs/adr/0009-short-lived-access-token-and-revocable-refresh-token.vi.md)) |
+| Không có rate limit | Cao | Mật khẩu có thể bị brute-force và các endpoint có thể bị làm ngập | Đã xử lý: `RateLimitFilter` dùng Bucket4j + Caffeine giới hạn theo IP (`login-ip`, `hold-ip`, `api-ip`) và theo tài khoản (`api-account`) |
+| Chỉ có một Admin | Trung bình | Admin lấy từ biến môi trường; không có audit; đổi mật khẩu phải khởi động lại | Đã xử lý: quản lý nhiều Admin (`GET/POST /api/admin/admins`), đổi mật khẩu runtime (`POST /api/me/password`) và audit log (`GET /api/admin/audit-logs`) |
+| Tranh chấp ghế chỉ do database xử lý | Trung bình | Khi có tranh chấp, service giữ được 200-400 it/s, và phần lớn thời gian database dành cho việc đọc ghế nào đã có người lấy | Đã xử lý: bổ sung index `V11`, tối ưu truy vấn ghế đã đặt & fast-path, cùng 4 chiến lược pluggable ([ADR 0008](docs/adr/0008-seat-contention-optimizations-and-pluggable-strategies.md)) |
+| Sơ đồ ghế bị đọc lại ở mỗi request | Trung bình | Truy vấn tốn nhất của browse, dù sơ đồ ghế không bao giờ đổi | Đã xử lý: cache Caffeine giới hạn kích thước & TTL trong `JpaAuditoriumRepository` |
+| Chỉ một instance | Trung bình | Không có failover hay horizontal scaling; CI publish image nhưng chưa có gì deploy nó | Đã xử lý: `app-1` & `app-2` stateless đứng sau Nginx load balancer (`least_conn`, failover, graceful shutdown) ([ADR 0010](docs/adr/0010-multi-instance-and-load-balancer.vi.md)) |
+| Observability còn mỏng | Thấp | Chỉ có health và metrics | Đã xử lý: log JSON ECS, `X-Request-Id` correlation, Prometheus + metrics đặt vé/thanh toán, OpenTelemetry (Tempo), Grafana dashboard và alert rules |
+| Không phân trang | Thấp | `GET /movies`, `/cinemas` và `/bookings` trả về mọi dòng | Đã xử lý: tham số `page` và `size` qua `PageResponse` cho danh mục, đơn đặt vé và API admin |
 
 ## Tài liệu
 

@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:8080",
+      "url": "http://localhost",
       "description": "Generated server url"
     }
   ],
@@ -31,6 +31,18 @@
     {
       "name": "Auditoriums",
       "description": "Cinema auditoriums, seat layouts, and public seat reads."
+    },
+    {
+      "name": "Payments",
+      "description": "Payment gateway callbacks and transaction tracking."
+    },
+    {
+      "name": "Admin Management",
+      "description": "Create and list administrator accounts."
+    },
+    {
+      "name": "Admin Audit Logs",
+      "description": "Administrative audit trail retrieval."
     },
     {
       "name": "Showtimes",
@@ -70,14 +82,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         }
       },
@@ -165,6 +177,12 @@
           "204": {
             "description": "No Content"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -173,12 +191,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -220,14 +232,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         }
       },
@@ -315,6 +327,12 @@
           "204": {
             "description": "No Content"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -323,12 +341,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -431,6 +443,12 @@
               }
             }
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -439,12 +457,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -496,6 +508,12 @@
               }
             }
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -504,12 +522,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -525,18 +537,41 @@
           "Movies"
         ],
         "summary": "List movies",
-        "description": "Returns all movies in the catalogue. This read is public; a supplied invalid bearer token is rejected.",
+        "description": "Returns a paginated list of movies in the catalogue. This read is public; a supplied invalid bearer token is rejected.",
         "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number (defaults to 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size (defaults to 20, max 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            },
+            "example": 20
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MovieResponse"
-                  }
+                  "$ref": "#/components/schemas/PageResponse"
                 }
               }
             }
@@ -574,14 +609,53 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/me/password": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Change password",
+        "description": "Updates the authenticated account's password without restarting the server and revokes all active refresh tokens. Returns 401 if the current password is incorrect.",
+        "operationId": "changePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         },
         "security": [
@@ -597,18 +671,41 @@
           "Cinemas"
         ],
         "summary": "List cinemas",
-        "description": "Returns all cinemas. This catalogue read is public; a supplied invalid bearer token is rejected.",
+        "description": "Returns a paginated list of cinemas. This catalogue read is public; a supplied invalid bearer token is rejected.",
         "operationId": "list_2",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number (defaults to 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size (defaults to 20, max 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            },
+            "example": 20
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CinemaResponse"
-                  }
+                  "$ref": "#/components/schemas/PageResponse"
                 }
               }
             }
@@ -646,14 +743,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -698,14 +795,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         }
       },
@@ -714,7 +811,7 @@
           "Auditoriums"
         ],
         "summary": "Create an auditorium",
-        "description": "Creates an auditorium under an existing cinema. Its name must be unique within that cinema. Rows are A\u00e2\u20ac\u201cZ (1\u00e2\u20ac\u201c26); each row has a positive seat count. VIP and couple rows must refer to distinct valid row letters. Missing cinema returns 404 and a duplicate name returns 409. Requires ADMIN.",
+        "description": "Creates an auditorium under an existing cinema. Its name must be unique within that cinema. Rows are A-Z (1-26); each row has a positive seat count. VIP and couple rows must refer to distinct valid row letters. Missing cinema returns 404 and a duplicate name returns 409. Requires ADMIN.",
         "operationId": "create_3",
         "parameters": [
           {
@@ -750,6 +847,12 @@
               }
             }
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -758,12 +861,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -779,18 +876,41 @@
           "Bookings"
         ],
         "summary": "List my bookings",
-        "description": "Returns only the authenticated customer's bookings, newest first. Requires CUSTOMER.",
+        "description": "Returns a paginated list of the authenticated customer's bookings, newest first. Requires CUSTOMER.",
         "operationId": "list_4",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number (defaults to 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size (defaults to 20, max 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            },
+            "example": 20
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BookingResponse"
-                  }
+                  "$ref": "#/components/schemas/PageResponse"
                 }
               }
             }
@@ -813,7 +933,7 @@
           "Bookings"
         ],
         "summary": "Book seats",
-        "description": "Creates a 10-minute Pending hold for 1\u00e2\u20ac\u201c8 unique seats in a future, non-cancelled showtime. Customers can have at most one live Pending booking; taken seats, cancelled/started showtimes, or an existing hold cause 409. Duplicate IDs or seats outside its auditorium are 400; an unknown showtime is 404. Requires CUSTOMER.",
+        "description": "Creates a 10-minute Pending hold for 1–8 unique seats in a future, non-cancelled showtime. Customers must have a verified email and can have at most one live Pending booking; an unverified email, taken seats, cancelled/started showtimes, or an existing hold cause 409. Duplicate IDs or seats outside its auditorium are 400; an unknown showtime is 404. Requires CUSTOMER.",
         "operationId": "book",
         "requestBody": {
           "content": {
@@ -836,6 +956,12 @@
               }
             }
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -844,12 +970,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -865,7 +985,7 @@
           "Bookings"
         ],
         "summary": "Pay for my booking",
-        "description": "Simulates payment for a live Pending booking. An expired hold returns 409; retrying payment for an already Confirmed booking returns it unchanged. Missing or another customer's booking returns 404. Requires CUSTOMER.",
+        "description": "Initiates or confirms payment for a live Pending booking via the selected payment provider (MOCK synchronous or VNPAY Sandbox). Supports Idempotency-Key for safe retries; async providers such as VNPAY return HTTP 202 with paymentUrl. Declined payments return 402; expired holds return 409; missing or another customer's booking returns 404. Requires CUSTOMER.",
         "operationId": "pay",
         "parameters": [
           {
@@ -878,24 +998,37 @@
               "format": "uuid"
             },
             "example": "550e8400-e29b-41d4-a716-446655440030"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional idempotency key for safely retrying a payment request.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "pay-550e8400-attempt-1"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookingResponse"
+                  "$ref": "#/components/schemas/PaymentBookingResponse"
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -905,6 +1038,15 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "security": [
@@ -979,13 +1121,105 @@
         }
       }
     },
+    "/api/auth/refresh": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Refresh access token",
+        "description": "Exchanges a valid refresh token for a new access token and a rotated refresh token. Reusing a revoked refresh token revokes the entire token family and returns 401.",
+        "operationId": "refresh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Log out current session",
+        "description": "Revokes the supplied refresh token. Idempotent: revoking an unknown or already-revoked token still returns 204.",
+        "operationId": "logout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/api/auth/logout-all": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Log out all sessions",
+        "description": "Revokes every active refresh token belonging to the authenticated account.",
+        "operationId": "logoutAll",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
           "Accounts"
         ],
         "summary": "Log in",
-        "description": "Public login authenticates with email and password and returns a one-hour Bearer token. Unknown email and wrong password share the same 401 response; login applies only nonblank validation.",
+        "description": "Public login authenticates with email and password and returns a short-lived Bearer access token together with a revocable refresh token. Unknown email and wrong password share the same 401 response; login applies only nonblank validation.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -1015,6 +1249,112 @@
             "$ref": "#/components/responses/LoginBadRequest"
           }
         }
+      }
+    },
+    "/api/admin/admins": {
+      "get": {
+        "tags": [
+          "Admin Management"
+        ],
+        "summary": "List admin accounts",
+        "description": "Returns a paginated list of ADMIN accounts. Requires ADMIN.",
+        "operationId": "list_5",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number (defaults to 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size (defaults to 20, max 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Admin Management"
+        ],
+        "summary": "Create an admin account",
+        "description": "Creates a new ADMIN account with a verified email. Existing email returns 409. Requires ADMIN.",
+        "operationId": "create_4",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdminRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/showtimes/{id}": {
@@ -1049,14 +1389,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         }
       },
@@ -1084,6 +1424,12 @@
           "204": {
             "description": "No Content"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -1092,12 +1438,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -1142,6 +1482,9 @@
               }
             }
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1150,9 +1493,82 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/payments/vnpay/return": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "VNPay return URL",
+        "description": "Browser redirect endpoint after customer completes checkout on VNPay Sandbox. Verifies the HMAC-SHA512 signature and returns the current transaction and booking status.",
+        "operationId": "returnUrl",
+        "parameters": [
+          {
+            "name": "params",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/VnPayReturnResponse"
+                }
+              }
+            }
           },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/api/payments/vnpay/ipn": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "VNPay IPN callback",
+        "description": "Server-to-server Instant Payment Notification endpoint called by VNPay Sandbox. Verifies the HMAC-SHA512 signature, validates the amount, confirms the booking idempotently, and queues an automatic refund if the hold lapsed or the showtime was cancelled.",
+        "operationId": "ipn",
+        "parameters": [
+          {
+            "name": "params",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/VnPayIpnResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1265,6 +1681,12 @@
           "204": {
             "description": "No Content"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -1273,12 +1695,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         },
         "security": [
@@ -1286,6 +1702,86 @@
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/bookings/{id}/payments": {
+      "get": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "List payments and refunds for my booking",
+        "description": "Returns all payment transactions and refund outbox entries for a booking owned by the authenticated customer. Requires CUSTOMER.",
+        "operationId": "listPayments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Booking UUID owned by the authenticated customer.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "550e8400-e29b-41d4-a716-446655440030"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPaymentsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/auth/verify": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Verify an email with an email verification token",
+        "description": "Validates the verification token and marks the matching account's email as verified. Returns 400 if the token is missing, unknown, or expired.",
+        "operationId": "verify",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
       }
     },
     "/api/auditoriums/{id}": {
@@ -1320,14 +1816,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           }
         }
       },
@@ -1355,6 +1851,12 @@
           "204": {
             "description": "No Content"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -1363,12 +1865,65 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "Admin Audit Logs"
+        ],
+        "summary": "List admin audit logs",
+        "description": "Returns a paginated list of administrative audit log entries, newest first. Requires ADMIN.",
+        "operationId": "list_6",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number (defaults to 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            },
+            "example": 1
           },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size (defaults to 20, max 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponse"
+                }
+              }
+            }
           },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "security": [
@@ -1670,13 +2225,35 @@
           },
           "note": {
             "type": "string",
-            "description": "Optional note (0\u00e2\u20ac\u201c200 characters); required when reason is OTHER.",
+            "description": "Optional note (0-200 characters); required when reason is OTHER.",
             "example": "Projector failure",
             "maxLength": 200
           }
         },
         "required": [
           "reason"
+        ]
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "description": "Account's current password.",
+            "example": "oldPassword123",
+            "minLength": 1
+          },
+          "newPassword": {
+            "type": "string",
+            "description": "New password with a minimum length of 8 characters.",
+            "example": "newStrongPassword456",
+            "maxLength": 2147483647,
+            "minLength": 8
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
         ]
       },
       "AuditoriumRequest": {
@@ -1691,7 +2268,7 @@
           "rows": {
             "type": "integer",
             "format": "int32",
-            "description": "Lettered rows A\u00e2\u20ac\u201cZ; choose 1 to 26 rows.",
+            "description": "Lettered rows A-Z; choose 1 to 26 rows.",
             "example": 12,
             "maximum": 26,
             "minimum": 1
@@ -1813,7 +2390,7 @@
           },
           "seatIds": {
             "type": "array",
-            "description": "Choose 1\u00e2\u20ac\u201c8 unique seat IDs for this showtime.",
+            "description": "Choose 1–8 unique seat IDs for this showtime.",
             "items": {
               "type": "string",
               "format": "uuid",
@@ -1902,6 +2479,146 @@
           }
         }
       },
+      "PaymentRequest": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Optional payment gateway provider (defaults to configured provider).",
+            "enum": [
+              "MOCK",
+              "VNPAY"
+            ],
+            "example": "MOCK"
+          },
+          "simulationToken": {
+            "type": "string",
+            "description": "Optional test token for MOCK provider (e.g. DECLINED, INSUFFICIENT_FUNDS, GATEWAY_ERROR).",
+            "example": "OK"
+          }
+        }
+      },
+      "PaymentBookingResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Booking identifier.",
+            "example": "550e8400-e29b-41d4-a716-446655440030"
+          },
+          "showtimeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Booked showtime identifier.",
+            "example": "550e8400-e29b-41d4-a716-446655440010"
+          },
+          "status": {
+            "type": "string",
+            "description": "Booking state, including computed EXPIRED for elapsed holds.",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "EXPIRED",
+              "REFUNDED"
+            ],
+            "example": "CONFIRMED"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Booking creation instant.",
+            "example": "2026-05-01T12:00:00Z"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Hold expiry instant (10 minutes after creation).",
+            "example": "2026-05-01T12:10:00Z"
+          },
+          "seats": {
+            "type": "array",
+            "description": "Seats and their prices copied when booked.",
+            "items": {
+              "$ref": "#/components/schemas/BookedSeat",
+              "example": {
+                "seatId": "550e8400-e29b-41d4-a716-446655440020",
+                "price": 100000
+              }
+            }
+          },
+          "totalPrice": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total price in integer VND.",
+            "example": 100000
+          },
+          "payment": {
+            "$ref": "#/components/schemas/PaymentSummary",
+            "description": "Associated payment transaction details."
+          }
+        }
+      },
+      "PaymentSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Payment transaction identifier."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Payment provider used.",
+            "enum": [
+              "MOCK",
+              "VNPAY"
+            ],
+            "example": "MOCK"
+          },
+          "txnRef": {
+            "type": "string",
+            "description": "Unique transaction reference sent to gateway."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Idempotency key applied to this transaction."
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Charged amount in integer VND.",
+            "example": 100000
+          },
+          "status": {
+            "type": "string",
+            "description": "Payment status.",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "example": "SUCCEEDED"
+          },
+          "paymentUrl": {
+            "type": "string",
+            "description": "Checkout redirect URL when provider is async (e.g. VNPAY)."
+          },
+          "providerTransactionNo": {
+            "type": "string",
+            "description": "Gateway transaction reference when completed."
+          },
+          "failureReason": {
+            "type": "string",
+            "description": "Failure detail if declined."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Transaction creation instant."
+          }
+        }
+      },
       "RegisterRequest": {
         "type": "object",
         "properties": {
@@ -1957,6 +2674,43 @@
           }
         }
       },
+      "RefreshRequest": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque refresh token previously issued by login or refresh.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "refreshToken"
+        ]
+      },
+      "TokenResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "Signed HS256 short-lived access token."
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Revocable opaque refresh token."
+          },
+          "tokenType": {
+            "type": "string",
+            "description": "Authorization scheme.",
+            "example": "Bearer"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Access token lifetime in seconds.",
+            "example": 900
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "properties": {
@@ -1978,25 +2732,37 @@
           "password"
         ]
       },
-      "TokenResponse": {
+      "CreateAdminRequest": {
         "type": "object",
         "properties": {
-          "accessToken": {
+          "email": {
             "type": "string",
-            "description": "Signed HS256 access token."
+            "format": "email",
+            "description": "Nonblank email address for the new admin.",
+            "example": "admin2@cinema.local",
+            "maxLength": 255,
+            "minLength": 1
           },
-          "tokenType": {
+          "password": {
             "type": "string",
-            "description": "Authorization scheme.",
-            "example": "Bearer"
+            "description": "Password with a minimum length of 8 characters.",
+            "example": "correctHorseBatteryStaple",
+            "maxLength": 2147483647,
+            "minLength": 8
           },
-          "expiresIn": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Token lifetime in seconds.",
-            "example": 3600
+          "fullName": {
+            "type": "string",
+            "description": "Admin's nonblank full name.",
+            "example": "Tran Van B",
+            "maxLength": 255,
+            "minLength": 1
           }
-        }
+        },
+        "required": [
+          "email",
+          "fullName",
+          "password"
+        ]
       },
       "SeatMapResponse": {
         "type": "object",
@@ -2043,6 +2809,187 @@
               "SOLD"
             ],
             "example": "AVAILABLE"
+          }
+        }
+      },
+      "VnPayReturnResponse": {
+        "type": "object",
+        "properties": {
+          "txnRef": {
+            "type": "string",
+            "description": "Merchant transaction reference."
+          },
+          "bookingId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Booking UUID."
+          },
+          "paymentStatus": {
+            "type": "string",
+            "description": "Current payment transaction status.",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ]
+          },
+          "bookingStatus": {
+            "type": "string",
+            "description": "Current booking status, if present.",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "EXPIRED",
+              "REFUNDED"
+            ]
+          },
+          "responseCode": {
+            "type": "string",
+            "description": "VNPay response code.",
+            "example": "00"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Transaction amount in integer VND.",
+            "example": 100000
+          },
+          "message": {
+            "type": "string",
+            "description": "Summary message.",
+            "example": "Payment received"
+          }
+        }
+      },
+      "VnPayIpnResponse": {
+        "type": "object",
+        "properties": {
+          "RspCode": {
+            "type": "string",
+            "description": "VNPay IPN response code (00=Confirm Success, 01=Order not found, 02=Already confirmed, 04=Invalid amount, 97=Invalid Checksum).",
+            "example": "00"
+          },
+          "Message": {
+            "type": "string",
+            "description": "VNPay IPN response message.",
+            "example": "Confirm Success"
+          }
+        }
+      },
+      "PageResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Items on the current page.",
+            "items": {
+              "$ref": "#/components/schemas/MovieResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Current 1-based page number.",
+            "example": 1
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of items per page.",
+            "example": 20
+          },
+          "totalItems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total number of matching items.",
+            "example": 42
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Total number of pages.",
+            "example": 3
+          }
+        }
+      },
+      "BookingPaymentsResponse": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Booking identifier."
+          },
+          "payments": {
+            "type": "array",
+            "description": "Payment transactions attempted for this booking, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/PaymentSummary"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "description": "Refund outbox entries for this booking, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/RefundSummary"
+            }
+          }
+        }
+      },
+      "RefundSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Refund outbox identifier."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Payment provider.",
+            "enum": [
+              "MOCK",
+              "VNPAY"
+            ],
+            "example": "MOCK"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Refund idempotency key."
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Refund amount in integer VND.",
+            "example": 100000
+          },
+          "status": {
+            "type": "string",
+            "description": "Outbox refund status.",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "example": "SUCCEEDED"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of delivery attempts."
+          },
+          "providerRefundRef": {
+            "type": "string",
+            "description": "Gateway refund reference when succeeded."
+          },
+          "lastError": {
+            "type": "string",
+            "description": "Last error message if retrying or failed."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Creation instant."
           }
         }
       },
@@ -2118,34 +3065,10 @@
                   "detail": "A request value has an invalid type.",
                   "errors": [
                     {
-                      "field": "date",
-                      "message": "Must be an ISO-8601 date (yyyy-MM-dd)."
+                      "message": "Must be an ISO-8601 date (yyyy-MM-dd).",
+                      "field": "date"
                     }
                   ]
-                }
-              },
-              "invalidEnum": {
-                "summary": "Unknown enum value",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Bad Request",
-                  "status": 400,
-                  "detail": "Request body contains an invalid value.",
-                  "errors": [
-                    {
-                      "field": "ageRating",
-                      "message": "Allowed values are [P, K, T13, T16, T18]."
-                    }
-                  ]
-                }
-              },
-              "invalidLayout": {
-                "summary": "Invalid layout",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Bad Request",
-                  "status": 400,
-                  "detail": "Seat layout is not allowed"
                 }
               },
               "invalidCancellationReason": {
@@ -2157,43 +3080,19 @@
                   "detail": "Request body contains an invalid value.",
                   "errors": [
                     {
-                      "field": "reason",
-                      "message": "Allowed values are [EQUIPMENT_FAILURE, POWER_OUTAGE, EMERGENCY, OTHER]."
+                      "message": "Allowed values are [EQUIPMENT_FAILURE, POWER_OUTAGE, EMERGENCY, OTHER].",
+                      "field": "reason"
                     }
                   ]
                 }
               },
-              "invalidUuid": {
-                "summary": "Invalid UUID",
+              "invalidVerificationToken": {
+                "summary": "Invalid verification token",
                 "value": {
                   "type": "about:blank",
                   "title": "Bad Request",
                   "status": 400,
-                  "detail": "A request value has an invalid type.",
-                  "errors": [
-                    {
-                      "field": "id",
-                      "message": "Must be a valid UUID."
-                    }
-                  ]
-                }
-              },
-              "unreadableBody": {
-                "summary": "Unreadable body",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Bad Request",
-                  "status": 400,
-                  "detail": "Request body could not be read."
-                }
-              },
-              "duplicateSeats": {
-                "summary": "Duplicate seat IDs",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Bad Request",
-                  "status": 400,
-                  "detail": "Duplicate seatIds"
+                  "detail": "Invalid or expired verification token"
                 }
               },
               "cancellationNote": {
@@ -2205,6 +3104,21 @@
                   "detail": "A cancellation note has at most 200 characters"
                 }
               },
+              "invalidUuid": {
+                "summary": "Invalid UUID",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "A request value has an invalid type.",
+                  "errors": [
+                    {
+                      "message": "Must be a valid UUID.",
+                      "field": "id"
+                    }
+                  ]
+                }
+              },
               "fieldValidation": {
                 "summary": "Bean validation",
                 "value": {
@@ -2214,8 +3128,8 @@
                   "detail": "Request validation failed.",
                   "errors": [
                     {
-                      "field": "name",
-                      "message": "Name is required"
+                      "message": "Name is required",
+                      "field": "name"
                     }
                   ]
                 }
@@ -2227,6 +3141,48 @@
                   "title": "Bad Request",
                   "status": 400,
                   "detail": "Base price must be positive"
+                }
+              },
+              "invalidLayout": {
+                "summary": "Invalid layout",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "Seat layout is not allowed"
+                }
+              },
+              "duplicateSeats": {
+                "summary": "Duplicate seat IDs",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "Duplicate seatIds"
+                }
+              },
+              "invalidEnum": {
+                "summary": "Unknown enum value",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "Request body contains an invalid value.",
+                  "errors": [
+                    {
+                      "message": "Allowed values are [P, K, T13, T16, T18].",
+                      "field": "ageRating"
+                    }
+                  ]
+                }
+              },
+              "unreadableBody": {
+                "summary": "Unreadable body",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "Request body could not be read."
                 }
               }
             }
@@ -2369,6 +3325,27 @@
           }
         }
       },
+      "PaymentRequired": {
+        "description": "Payment was declined by the payment gateway.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ValidationProblem"
+            },
+            "examples": {
+              "paymentDeclined": {
+                "summary": "Payment declined by gateway",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Payment Required",
+                  "status": 402,
+                  "detail": "Card was declined by issuer"
+                }
+              }
+            }
+          }
+        }
+      },
       "Conflict": {
         "description": "The request conflicts with the current business state.",
         "content": {
@@ -2377,6 +3354,15 @@
               "$ref": "#/components/schemas/ValidationProblem"
             },
             "examples": {
+              "bookingState": {
+                "summary": "Booking cannot be paid",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "Booking is EXPIRED, only a Pending Booking can be paid"
+                }
+              },
               "showtimeHasBookings": {
                 "summary": "Showtime has bookings",
                 "value": {
@@ -2386,13 +3372,22 @@
                   "detail": "Showtime has Bookings"
                 }
               },
-              "cinemaHasAuditoriums": {
-                "summary": "Cinema has auditoriums",
+              "bookingPending": {
+                "summary": "Customer has a pending booking",
                 "value": {
                   "type": "about:blank",
                   "title": "Conflict",
                   "status": 409,
-                  "detail": "Cinema has Auditoriums"
+                  "detail": "Customer already has a Pending Booking 550e8400-e29b-41d4-a716-446655440000"
+                }
+              },
+              "emailNotVerified": {
+                "summary": "Email not verified",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "Email must be verified before booking"
                 }
               },
               "auditoriumNameTaken": {
@@ -2402,51 +3397,6 @@
                   "title": "Conflict",
                   "status": 409,
                   "detail": "Auditorium name is already used in this Cinema"
-                }
-              },
-              "resourceConflict": {
-                "summary": "Showtime already cancelled",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Conflict",
-                  "status": 409,
-                  "detail": "Showtime is Cancelled"
-                }
-              },
-              "movieHasShowtimes": {
-                "summary": "Movie has showtimes",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Conflict",
-                  "status": 409,
-                  "detail": "Movie has Showtimes"
-                }
-              },
-              "emailTaken": {
-                "summary": "Email already registered",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Conflict",
-                  "status": 409,
-                  "detail": "Email already registered"
-                }
-              },
-              "cancellationConflict": {
-                "summary": "Showtime cancellation conflict",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Conflict",
-                  "status": 409,
-                  "detail": "Showtime is already Cancelled or has ended"
-                }
-              },
-              "auditoriumHasShowtimes": {
-                "summary": "Auditorium has showtimes",
-                "value": {
-                  "type": "about:blank",
-                  "title": "Conflict",
-                  "status": 409,
-                  "detail": "Auditorium has Showtimes"
                 }
               },
               "seatTaken": {
@@ -2461,22 +3411,58 @@
                   ]
                 }
               },
-              "bookingPending": {
-                "summary": "Customer has a pending booking",
+              "cancellationConflict": {
+                "summary": "Showtime cancellation conflict",
                 "value": {
                   "type": "about:blank",
                   "title": "Conflict",
                   "status": 409,
-                  "detail": "Customer already has a Pending Booking 550e8400-e29b-41d4-a716-446655440000"
+                  "detail": "Showtime is already Cancelled or has ended"
                 }
               },
-              "bookingState": {
-                "summary": "Booking cannot be paid",
+              "movieHasShowtimes": {
+                "summary": "Movie has showtimes",
                 "value": {
                   "type": "about:blank",
                   "title": "Conflict",
                   "status": 409,
-                  "detail": "Booking is EXPIRED, only a Pending Booking can be paid"
+                  "detail": "Movie has Showtimes"
+                }
+              },
+              "resourceConflict": {
+                "summary": "Showtime already cancelled",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "Showtime is Cancelled"
+                }
+              },
+              "auditoriumHasShowtimes": {
+                "summary": "Auditorium has showtimes",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "Auditorium has Showtimes"
+                }
+              },
+              "emailTaken": {
+                "summary": "Email already registered",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "Email already registered"
+                }
+              },
+              "cinemaHasAuditoriums": {
+                "summary": "Cinema has auditoriums",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "Cinema has Auditoriums"
                 }
               }
             }

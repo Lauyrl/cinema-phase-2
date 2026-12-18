@@ -261,9 +261,10 @@ Base path: `/api`. Swagger UI and [`docs/openapi.json`](docs/openapi.json) have 
 | | `GET /showtimes/{id}`, `GET /showtimes/{id}/seats` | Public |
 | | `POST /showtimes`, `DELETE /showtimes/{id}` | Admin |
 | | `POST /showtimes/{id}/cancellation` | Admin |
-| **Bookings** | `GET /bookings`, `GET /bookings/{id}` | Customer |
+| **Bookings** | `GET /bookings`, `GET /bookings/{id}`, `GET /bookings/{id}/payments` | Customer |
 | | `POST /bookings`, `DELETE /bookings/{id}` | Customer |
 | | `POST /bookings/{id}/payment` | Customer |
+| **Payments** | `GET /payments/vnpay/ipn`, `GET /payments/vnpay/return` | Public (HMAC-SHA512) |
 
 A login returns a bearer token valid for one hour; send it as `Authorization: Bearer <token>`. Every error is `application/problem+json`:
 
@@ -271,6 +272,7 @@ A login returns a bearer token valid for one hour; send it as `Authorization: Be
 |---|---|
 | `400` | Invalid request body or parameters |
 | `401` | Missing, invalid or expired token |
+| `402` | Payment declined by gateway |
 | `403` | Authenticated but lacking the required role |
 | `404` | Resource not found (including another customer's booking) |
 | `409` | Business rule violation, e.g. seat already taken, overlapping showtime, hold expired |
@@ -321,16 +323,16 @@ Phase 1 deliberately stops short of these; phase 2 reruns the [load test](docs/l
 
 | Issue | Severity | Impact | Phase 2 direction |
 |---|---|---|---|
-| Seat hoarding | High | Many free accounts can together keep a Showtime's Seats held without paying | Rate-limit holds, verify email before booking |
-| Simulated payment | High | No gateway: payments can't fail and refunds move no money | Integrate a payment gateway; make charges and refunds idempotent |
-| Tokens can't be revoked | High | A leaked token works for its full hour; no logout | Short-lived access tokens plus revocable refresh tokens |
-| No rate limiting | High | Login can be brute-forced and endpoints flooded | Per-IP and per-account limits |
-| One Admin | Medium | The Admin comes from env vars; no audit; rotating the password needs a restart | Admin management and an audit log |
+| Seat hoarding | High | Many free accounts can together keep a Showtime's Seats held without paying | Addressed in Phase 2: email verification required before holding seats (`GET /api/auth/verify`) and dedicated hold rate limit (`hold-ip`) |
+| Simulated payment | High | No gateway: payments can't fail and refunds move no money | Addressed in Phase 2: pluggable `PaymentGateway` (`MOCK` sync with failure simulation & `VNPAY` Sandbox async + HMAC-SHA512 IPN/Return), `Idempotency-Key` enforcement, automatic compensating refunds, and `payment_refund` transactional outbox with `SKIP LOCKED` ([ADR 0011](docs/adr/0011-pluggable-payment-gateway-and-refund-outbox.vi.md)) |
+| Tokens can't be revoked | High | A leaked token works for its full hour; no logout | Addressed in Phase 2: short-lived access tokens (`15m`) + revocable refresh tokens with rotation & reuse detection (`POST /api/auth/refresh`, `/logout`, `/logout-all`, [ADR 0009](docs/adr/0009-short-lived-access-token-and-revocable-refresh-token.vi.md)) |
+| No rate limiting | High | Login can be brute-forced and endpoints flooded | Addressed in Phase 2: Bucket4j + Caffeine token-bucket `RateLimitFilter` per IP (`login-ip`, `hold-ip`, `api-ip`) and per account (`api-account`) |
+| One Admin | Medium | The Admin comes from env vars; no audit; rotating the password needs a restart | Addressed in Phase 2: multi-admin management (`GET/POST /api/admin/admins`), runtime password change (`POST /api/me/password`), and audit logs (`GET /api/admin/audit-logs`) |
 | Seat contention settled by the database alone | Medium | Under contention the service holds 200-400 it/s, and most database time goes to reading which Seats are taken | Addressed in Phase 2 (`feat/seat-contention-optimization`): added `V11` booking/seat indexes, targeted `findTakenSeatIds` & fast-path checks, split lapsed-hold deletes, and pluggable `UNIQUE_CONSTRAINT` / `PESSIMISTIC_LOCK` / `OPTIMISTIC_LOCK` / `BOOKING_QUEUE` strategies ([ADR 0008](docs/adr/0008-seat-contention-optimizations-and-pluggable-strategies.md)) |
 | Seat layouts re-read every request | Medium | The most expensive browse query, though a layout never changes | Addressed in Phase 2 (`feat/seat-contention-optimization`): bounded in-memory layout cache in `JpaAuditoriumRepository` |
-| Single instance | Medium | No failover or horizontal scaling; CI publishes an image but nothing deploys it | Several instances behind a load balancer |
-| Thin observability | Low | Health and metrics only | Addressed in Phase 2 (`feat/observability`): ECS JSON logs, `X-Request-Id` correlation, Prometheus + custom booking metrics, OpenTelemetry tracing (Tempo), Grafana dashboard, and alert rules |
-| No pagination | Low | `GET /movies`, `/cinemas` and `/bookings` return every row | `page` and `size` parameters |
+| Single instance | Medium | No failover or horizontal scaling; CI publishes an image but nothing deploys it | Addressed in Phase 2: stateless `app-1` & `app-2` behind Nginx load balancer (`least_conn`, passive failover, graceful shutdown) in `docker-compose.yml` ([ADR 0010](docs/adr/0010-multi-instance-and-load-balancer.vi.md)) |
+| Thin observability | Low | Health and metrics only | Addressed in Phase 2 (`feat/observability`): ECS JSON logs, `X-Request-Id` correlation, Prometheus + custom booking/payment metrics, OpenTelemetry tracing (Tempo), Grafana dashboard, and alert rules |
+| No pagination | Low | `GET /movies`, `/cinemas` and `/bookings` return every row | Addressed in Phase 2: `page` and `size` parameters via `PageResponse` across catalogue, booking, and admin list endpoints |
 
 ## Documentation
 
