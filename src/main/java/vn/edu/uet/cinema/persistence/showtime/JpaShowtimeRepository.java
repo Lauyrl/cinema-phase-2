@@ -72,6 +72,7 @@ class JpaShowtimeRepository implements ShowtimeRepository {
 		// Delete before refunding: a payment that commits in between is then refunded, never left Confirmed.
 		jpa.deletePendingBookings(id);
 		jpa.refundConfirmedBookings(id);
+		jpa.enqueueRefundsForCancelledShowtime(id, now);
 		return true;
 	}
 

@@ -38,6 +38,22 @@ app:
     queue-stripes: ${BOOKING_QUEUE_STRIPES:64}
     queue-capacity: ${BOOKING_QUEUE_CAPACITY:256}
     queue-timeout: ${BOOKING_QUEUE_TIMEOUT:2s}
+  payment:
+    default-provider: ${PAYMENT_PROVIDER:MOCK}
+    vnpay:
+      tmn-code: ${VNPAY_TMN_CODE:}
+      hash-secret: ${VNPAY_HASH_SECRET:}
+      pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      api-url: ${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+      return-url: ${VNPAY_RETURN_URL:http://localhost:8080/api/payments/vnpay/return}
+      order-type: ${VNPAY_ORDER_TYPE:other}
+      locale: ${VNPAY_LOCALE:vn}
+    refund-worker:
+      enabled: ${PAYMENT_REFUND_WORKER_ENABLED:true}
+      fixed-delay: ${PAYMENT_REFUND_WORKER_DELAY:5s}
+      batch-size: ${PAYMENT_REFUND_WORKER_BATCH_SIZE:20}
+      lease-duration: ${PAYMENT_REFUND_WORKER_LEASE:PT60S}
+      max-attempts: ${PAYMENT_REFUND_MAX_ATTEMPTS:5}
 
 management:
   endpoints:

@@ -36,6 +36,7 @@ import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.booking.BookingService;
 import vn.edu.uet.cinema.business.cinema.CinemaService;
 import vn.edu.uet.cinema.business.movie.MovieService;
+import vn.edu.uet.cinema.business.payment.PaymentService;
 import vn.edu.uet.cinema.business.showtime.SeatOccupancyReader;
 import vn.edu.uet.cinema.business.showtime.ShowtimeService;
 import vn.edu.uet.cinema.config.OpenApiConfig;
@@ -96,7 +97,10 @@ Map.entry("POST /api/admin/admins", "201"),
 		Map.entry("POST /api/bookings", Set.of("400", "401", "403", "404", "409")),
 		Map.entry("GET /api/bookings", Set.of("401", "403")),
 		Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
-		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
+		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "402", "403", "404", "409")),
+		Map.entry("GET /api/bookings/{id}/payments", Set.of("400", "401", "403", "404")),
+		Map.entry("GET /api/payments/vnpay/ipn", Set.of()),
+		Map.entry("GET /api/payments/vnpay/return", Set.of("400", "404")),
 		Map.entry("DELETE /api/bookings/{id}", Set.of("400", "401", "403", "404", "409")),
                 Map.entry("GET /api/admin/audit-logs", Set.of("401", "403")),
 Map.entry("POST /api/me/password", Set.of("400", "401", "404")),
@@ -124,6 +128,8 @@ Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 	SeatOccupancyReader occupancy;
 	@MockitoBean
 	BookingService bookings;
+	@MockitoBean
+	PaymentService paymentService;
 
 	@Test
 	void yamlSpecificationIsPublic() throws Exception {
@@ -142,9 +148,9 @@ Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 		Map<String, Object> validationProblem = map(schemas.get("ValidationProblem"));
 		Map<String, Object> properties = map(validationProblem.get("properties"));
 
-		assertThat(ERROR_MATRIX).hasSize(36);
+		assertThat(ERROR_MATRIX).hasSize(39);
 		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
-			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(36);
+			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(39);
 		assertThat(api.get("security")).isNull();
 		assertThat(properties).containsKeys("type", "title", "status", "detail", "instance", "errors", "seatIds");
 		assertThat(new HashSet<>((List<?>) validationProblem.get("required")))
@@ -201,8 +207,8 @@ Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 				secured++;
 			}
 		}
-		assertThat(secured).isEqualTo(22);
-		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings", "Admin Audit Logs", "Admin Management");
+		assertThat(secured).isEqualTo(23);
+		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings", "Payments", "Admin Audit Logs", "Admin Management");
 		assertSecurityProblemExamples(responses);
 
 		assertRequestExamples(schemas, "RegisterRequest", "email", "password", "fullName");
@@ -375,6 +381,7 @@ Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 		"vn.edu.uet.cinema.api.booking",
 		"vn.edu.uet.cinema.api.cinema",
 		"vn.edu.uet.cinema.api.movie",
+		"vn.edu.uet.cinema.api.payment",
 		"vn.edu.uet.cinema.api.showtime"})
 	@Import({ApiExceptionHandler.class, OpenApiConfig.class, SecurityConfig.class, RateLimiter.class})
 	static class TestApplication {

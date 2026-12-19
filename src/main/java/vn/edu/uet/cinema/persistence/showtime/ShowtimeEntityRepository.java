@@ -51,6 +51,31 @@ interface ShowtimeEntityRepository extends JpaRepository<ShowtimeEntity, UUID> {
 		""")
 	void refundConfirmedBookings(UUID showtimeId);
 
+	@Modifying
+	@Query(nativeQuery = true, value = """
+		insert into payment_refund (
+			id, booking_id, payment_transaction_id, provider, idempotency_key,
+			amount, status, attempts, next_retry_at, created_at, updated_at
+		)
+		select
+			gen_random_uuid(),
+			b.id,
+			pt.id,
+			pt.provider,
+			'refund:showtime-cancel:' || b.id::text,
+			pt.amount,
+			'PENDING',
+			0,
+			:now,
+			:now,
+			:now
+		from booking b
+		join payment_transaction pt on pt.booking_id = b.id and pt.status = 'SUCCEEDED'
+		where b.showtime_id = :showtimeId and b.status = 'REFUNDED'
+		on conflict (idempotency_key) do nothing
+		""")
+	void enqueueRefundsForCancelledShowtime(@Param("showtimeId") UUID showtimeId, @Param("now") Instant now);
+
 	boolean existsByMovieId(UUID movieId);
 
 	boolean existsByAuditoriumId(UUID auditoriumId);

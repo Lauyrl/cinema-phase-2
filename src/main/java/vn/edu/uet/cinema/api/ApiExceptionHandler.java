@@ -41,6 +41,8 @@ import vn.edu.uet.cinema.business.account.InvalidVerificationTokenException;
 import vn.edu.uet.cinema.business.auditorium.InvalidSeatLayoutException;
 import vn.edu.uet.cinema.business.booking.InvalidBookingException;
 import vn.edu.uet.cinema.business.booking.SeatsTakenException;
+import vn.edu.uet.cinema.business.payment.InvalidPaymentRequestException;
+import vn.edu.uet.cinema.business.payment.PaymentDeclinedException;
 import vn.edu.uet.cinema.business.showtime.InvalidShowtimeException;
 
 /**
@@ -258,5 +260,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail invalidRefreshToken(InvalidRefreshTokenException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail paymentDeclined(PaymentDeclinedException e) {
+		log.warn("Payment declined: {}", e.getMessage());
+		return ProblemDetail.forStatusAndDetail(HttpStatus.PAYMENT_REQUIRED, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail invalidPaymentRequest(InvalidPaymentRequestException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 	}
 }

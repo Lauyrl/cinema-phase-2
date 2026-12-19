@@ -68,7 +68,10 @@ public class OpenApiConfig {
             Map.entry("POST /api/bookings", Set.of("400", "401", "403", "404", "409")),
             Map.entry("GET /api/bookings", Set.of("401", "403")),
             Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
-            Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
+            Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "402", "403", "404", "409")),
+            Map.entry("GET /api/bookings/{id}/payments", Set.of("400", "401", "403", "404")),
+            Map.entry("GET /api/payments/vnpay/ipn", Set.of()),
+            Map.entry("GET /api/payments/vnpay/return", Set.of("400", "404")),
             Map.entry("DELETE /api/bookings/{id}", Set.of("400", "401", "403", "404", "409")),
             Map.entry("GET /api/admin/audit-logs", Set.of("401", "403")),
             Map.entry("POST /api/me/password", Set.of("400", "401", "404")),
@@ -196,6 +199,9 @@ public class OpenApiConfig {
                 Map.entry("movie", example("Movie not found", 404, "Movie not found")),
                 Map.entry("showtime", example("Showtime not found", 404, "Showtime not found")),
                 Map.entry("booking", example("Booking not found", 404, "Booking not found")))));
+        components.addResponses("PaymentRequired", problemResponse("Payment was declined by the payment gateway.",
+                Map.of("paymentDeclined", example("Payment declined by gateway", 402,
+                        "Card was declined by issuer"))));
         components.addResponses("Conflict", problemResponse("The request conflicts with the current business state.",
                 Map.ofEntries(
                         Map.entry("emailTaken", example("Email already registered", 409, "Email already registered")),
@@ -252,6 +258,7 @@ public class OpenApiConfig {
         value.put("title", switch (status) {
             case 400 -> "Bad Request";
             case 401 -> "Unauthorized";
+            case 402 -> "Payment Required";
             case 403 -> "Forbidden";
             case 404 -> "Not Found";
             case 409 -> "Conflict";
@@ -291,6 +298,7 @@ public class OpenApiConfig {
                     String response = switch (status) {
                         case "400" -> "BadRequest";
                         case "401" -> "Unauthorized";
+                        case "402" -> "PaymentRequired";
                         case "403" -> "Forbidden";
                         case "404" -> "NotFound";
                         case "409" -> "Conflict";
