@@ -117,6 +117,35 @@ class PaymentApiTest {
     }
 
     @Test
+    void paymentWithoutIdempotencyKeyRetriesAfterDeclineAndReplaysSuccess() throws Exception {
+        Auditorium hall = auditorium();
+        UUID showtimeId = showtime(hall);
+        String token = customer();
+        String bookingId = hold(token, showtimeId, hall.seats().get(0).id());
+
+        perform(post("/api/bookings/" + bookingId + "/payment")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"provider\":\"MOCK\",\"simulationToken\":\"DECLINED\"}"))
+                .andExpect(status().isPaymentRequired());
+
+        String paidJson = perform(post("/api/bookings/" + bookingId + "/payment")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"provider\":\"MOCK\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.payment.status").value("SUCCEEDED"))
+                .andReturn().getResponse().getContentAsString();
+        String txId = JsonPath.read(paidJson, "$.payment.id");
+
+        perform(post("/api/bookings/" + bookingId + "/payment")
+                .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payment.id").value(txId));
+    }
+
+    @Test
     void vnPayCheckoutIpnAndReturnFlowWorksEndToEnd() throws Exception {
         Auditorium hall = auditorium();
         UUID showtimeId = showtime(hall);

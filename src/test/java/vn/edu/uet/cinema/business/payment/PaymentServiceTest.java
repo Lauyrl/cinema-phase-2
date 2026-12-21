@@ -114,6 +114,39 @@ class PaymentServiceTest {
     }
 
     @Test
+    void paymentWithoutExplicitIdempotencyKeyCanRetryAfterFailureAndReplaysSuccessOrPending() {
+        Booking mockBooking = bookingService.book(customerId, showtime.id(), List.of(seat.id()), NOW);
+
+        assertThatThrownBy(() -> service.pay(customerId, mockBooking.id(), PaymentProvider.MOCK, null, "127.0.0.1",
+                "DECLINED", NOW))
+                .isInstanceOf(PaymentDeclinedException.class);
+        assertThat(mockGateway.chargeCalls.get()).isEqualTo(1);
+
+        // Retry without Idempotency-Key succeeds
+        PaymentResult paid = service.pay(customerId, mockBooking.id(), PaymentProvider.MOCK, null, "127.0.0.1",
+                null, NOW);
+        assertThat(paid.booking().status()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(mockGateway.chargeCalls.get()).isEqualTo(2);
+
+        // Calling again without Idempotency-Key replays the succeeded transaction
+        PaymentResult replayed = service.pay(customerId, mockBooking.id(), PaymentProvider.MOCK, null, "127.0.0.1",
+                null, NOW);
+        assertThat(replayed.transaction().id()).isEqualTo(paid.transaction().id());
+        assertThat(mockGateway.chargeCalls.get()).isEqualTo(2);
+
+        // Calling VNPAY twice without Idempotency-Key while PENDING reuses the existing transaction
+        UUID otherCustomer = verifiedCustomer();
+        Booking vnPayBooking = bookingService.book(otherCustomer, showtime.id(),
+                List.of(auditorium().seats().get(1).id()), NOW);
+        PaymentResult firstVnPay = service.pay(otherCustomer, vnPayBooking.id(), PaymentProvider.VNPAY, null,
+                "127.0.0.1", null, NOW);
+        PaymentResult secondVnPay = service.pay(otherCustomer, vnPayBooking.id(), PaymentProvider.VNPAY, "  ",
+                "127.0.0.1", null, NOW);
+        assertThat(secondVnPay.transaction().id()).isEqualTo(firstVnPay.transaction().id());
+        assertThat(vnPayGateway.chargeCalls.get()).isEqualTo(1);
+    }
+
+    @Test
     void reusingIdempotencyKeyForDifferentBookingIsConflict() {
         Booking first = bookingService.book(customerId, showtime.id(), List.of(seat.id()), NOW);
         service.pay(customerId, first.id(), PaymentProvider.MOCK, "shared-key", "127.0.0.1", null, NOW);
