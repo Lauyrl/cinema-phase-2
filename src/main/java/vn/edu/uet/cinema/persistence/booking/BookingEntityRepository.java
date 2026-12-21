@@ -35,6 +35,13 @@ interface BookingEntityRepository extends JpaRepository<BookingEntity, UUID> {
         @Query(nativeQuery = true, value = "delete from booking where id = :id and status = 'PENDING'")
         int deletePending(UUID id);
 
+        /** Deletes lapsed Pending Holds across all showtimes; booked_seat rows go by ON DELETE CASCADE. */
+        @Modifying
+        @Query(nativeQuery = true, value = """
+                delete from booking where status = 'PENDING' and expires_at <= :cutoff
+                """)
+        int deleteLapsedHoldsBefore(Instant cutoff);
+
         /**
          * Holds the Showtime row until commit, so a cancel waits for this Booking and then deletes it, or has already
          * committed and is seen here. Null if the Showtime does not exist.

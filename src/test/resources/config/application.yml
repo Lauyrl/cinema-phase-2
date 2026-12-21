@@ -1,5 +1,7 @@
 # Merged over src/main/resources/application.yml for tests only.
 app:
+  housekeeping:
+    enabled: false
   admin:
     password: admin12345
   jwt:
