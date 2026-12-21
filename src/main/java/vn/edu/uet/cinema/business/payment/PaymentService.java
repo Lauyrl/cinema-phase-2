@@ -68,10 +68,30 @@ public class PaymentService {
             throw new InvalidPaymentRequestException("Unsupported payment provider: " + provider);
         }
 
-        String idempotencyKey = normalizeIdempotencyKey(bookingId, rawIdempotencyKey);
-        Optional<PaymentTransaction> existing = payments.findByIdempotencyKey(idempotencyKey);
-        if (existing.isPresent()) {
-            return replayIdempotent(existing.get(), booking, now);
+        boolean hasExplicitKey = rawIdempotencyKey != null && !rawIdempotencyKey.isBlank();
+        String idempotencyKey;
+        UUID paymentId = UUID.randomUUID();
+        if (hasExplicitKey) {
+            idempotencyKey = normalizeExplicitIdempotencyKey(rawIdempotencyKey);
+            Optional<PaymentTransaction> existing = payments.findByIdempotencyKey(idempotencyKey);
+            if (existing.isPresent()) {
+                return replayIdempotent(existing.get(), booking, now);
+            }
+        } else {
+            List<PaymentTransaction> history = payments.findByBookingId(bookingId);
+            Optional<PaymentTransaction> succeeded = history.stream()
+                    .filter(tx -> tx.status() == PaymentStatus.SUCCEEDED)
+                    .findFirst();
+            if (succeeded.isPresent()) {
+                return replayIdempotent(succeeded.get(), booking, now);
+            }
+            Optional<PaymentTransaction> pendingSameProvider = history.stream()
+                    .filter(tx -> tx.status() == PaymentStatus.PENDING && tx.provider() == provider)
+                    .findFirst();
+            if (pendingSameProvider.isPresent()) {
+                return replayIdempotent(pendingSameProvider.get(), booking, now);
+            }
+            idempotencyKey = "auto:" + bookingId + ":" + paymentId;
         }
 
         BookingStatus status = booking.statusAt(now);
@@ -83,7 +103,6 @@ public class PaymentService {
             throw new ConflictException("Booking is " + status + ", only a Pending Booking can be paid");
         }
 
-        UUID paymentId = UUID.randomUUID();
         String txnRef = paymentId.toString().replace("-", "").toUpperCase(Locale.ROOT);
         PaymentTransaction initial = new PaymentTransaction(
                 paymentId,
@@ -390,10 +409,7 @@ public class PaymentService {
                 .orElseThrow(() -> new NotFoundException("Booking not found"));
     }
 
-    private static String normalizeIdempotencyKey(UUID bookingId, String rawKey) {
-        if (rawKey == null || rawKey.isBlank()) {
-            return "booking:" + bookingId;
-        }
+    private static String normalizeExplicitIdempotencyKey(String rawKey) {
         String trimmed = rawKey.strip();
         if (trimmed.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
             throw new InvalidPaymentRequestException(
