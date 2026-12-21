@@ -6,7 +6,7 @@ import java.util.UUID;
 
 public interface AuditoriumRepository {
 
-	List<Auditorium> findByCinemaId(UUID cinemaId);
+	List<AuditoriumSummary> findSummariesByCinemaId(UUID cinemaId);
 
 	Optional<Auditorium> findById(UUID id);
 

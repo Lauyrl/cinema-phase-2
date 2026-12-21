@@ -31,6 +31,7 @@ import vn.edu.uet.cinema.business.audit.AuditLogService;
 import vn.edu.uet.cinema.business.audit.AuditTargetType;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
+import vn.edu.uet.cinema.business.auditorium.AuditoriumSummary;
 import vn.edu.uet.cinema.business.auditorium.Seat;
 import vn.edu.uet.cinema.config.OpenApiConfig;
 
@@ -125,7 +126,7 @@ class AuditoriumController {
             @ArraySchema(arraySchema = @Schema(description = "Generated seats; omitted in auditorium summaries."),
                     schema = @Schema(implementation = SeatResponse.class)) List<SeatResponse> seats) {
 
-        static AuditoriumResponse summary(Auditorium auditorium) {
+        static AuditoriumResponse summary(AuditoriumSummary auditorium) {
             return new AuditoriumResponse(auditorium.id(), auditorium.cinemaId(), auditorium.name(), auditorium.rows(),
                     auditorium.seatsPerRow(), null);
         }
