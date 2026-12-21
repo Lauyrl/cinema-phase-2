@@ -92,4 +92,11 @@ public class InMemoryBookings implements BookingRepository {
         public boolean deletePending(UUID id) {
                 return rows.values().removeIf(b -> b.id().equals(id) && b.status() == BookingStatus.PENDING);
         }
+
+        @Override
+        public int deleteLapsedHoldsBefore(Instant cutoff) {
+                int before = rows.size();
+                rows.values().removeIf(b -> b.status() == BookingStatus.PENDING && !b.expiresAt().isAfter(cutoff));
+                return before - rows.size();
+        }
 }
