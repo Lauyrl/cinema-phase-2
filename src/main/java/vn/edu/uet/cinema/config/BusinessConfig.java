@@ -10,6 +10,7 @@ import vn.edu.uet.cinema.business.account.AccountService;
 import vn.edu.uet.cinema.business.account.PasswordHasher;
 import vn.edu.uet.cinema.business.account.RefreshTokenRepository;
 import vn.edu.uet.cinema.business.account.RefreshTokenService;
+import vn.edu.uet.cinema.business.account.VerificationEmailSender;
 import vn.edu.uet.cinema.business.audit.AuditLogRepository;
 import vn.edu.uet.cinema.business.audit.AuditLogService;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumRepository;
@@ -30,8 +31,16 @@ import vn.edu.uet.cinema.business.showtime.ShowtimeService;
 class BusinessConfig {
 
     @Bean
-    AccountService accountService(AccountRepository accounts, PasswordHasher passwordHasher) {
-        return new AccountService(accounts, passwordHasher);
+    VerificationEmailSender verificationEmailSender(
+            @Value("${app.base-url:http://localhost:8080}") String baseUrl,
+            @Value("${app.auth.log-verification-token:false}") boolean logVerificationToken) {
+        return new LoggingVerificationEmailSender(baseUrl, logVerificationToken);
+    }
+
+    @Bean
+    AccountService accountService(AccountRepository accounts, PasswordHasher passwordHasher,
+            VerificationEmailSender verificationEmailSender) {
+        return new AccountService(accounts, passwordHasher, verificationEmailSender);
     }
 
     @Bean

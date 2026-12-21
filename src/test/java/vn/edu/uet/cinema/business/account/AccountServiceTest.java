@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vn.edu.uet.cinema.business.ConflictException;
@@ -12,7 +14,8 @@ import vn.edu.uet.cinema.business.PageResult;
 class AccountServiceTest {
 
 private final InMemoryAccounts accounts = new InMemoryAccounts();
-private final AccountService service = new AccountService(accounts, new PrefixHasher());
+private final RecordingEmailSender emailSender = new RecordingEmailSender();
+private final AccountService service = new AccountService(accounts, new PrefixHasher(), emailSender);
 
 @Test
 void registersCustomerWithNormalizedEmailAndHashedPassword() {
@@ -141,6 +144,41 @@ AccountService counted = new AccountService(new InMemoryAccounts(), hasher);
 assertThatThrownBy(() -> counted.authenticate("nobody@example.com", "secret123"))
 .isInstanceOf(InvalidCredentialsException.class);
 assertThat(hasher.matchCalls).isEqualTo(1);
+}
+
+@Test
+void registerAndResendVerificationDispatchTokensAndIgnoreUnknownOrVerified() {
+service.registerCustomer("bob@example.com", "secret123", "Bob");
+assertThat(emailSender.sent).hasSize(1);
+String firstToken = emailSender.sent.getFirst().token();
+
+// Resending rotates token and invalidates the old one
+service.resendVerification("  BOB@Example.com ");
+assertThat(emailSender.sent).hasSize(2);
+String secondToken = emailSender.sent.get(1).token();
+assertThat(secondToken).isNotEqualTo(firstToken);
+
+assertThatThrownBy(() -> service.verifyEmail(firstToken))
+.isInstanceOf(InvalidVerificationTokenException.class);
+service.verifyEmail(secondToken);
+
+// Already verified and unknown emails are silent no-ops
+service.resendVerification("bob@example.com");
+service.resendVerification("missing@example.com");
+assertThat(emailSender.sent).hasSize(2);
+}
+
+private static class RecordingEmailSender implements VerificationEmailSender {
+
+record SentEmail(String email, String token, Instant expiresAt) {
+}
+
+final List<SentEmail> sent = new ArrayList<>();
+
+@Override
+public void sendVerificationEmail(String email, String rawToken, Instant expiresAt) {
+sent.add(new SentEmail(email, rawToken, expiresAt));
+}
 }
 
 private static class PrefixHasher implements PasswordHasher {
