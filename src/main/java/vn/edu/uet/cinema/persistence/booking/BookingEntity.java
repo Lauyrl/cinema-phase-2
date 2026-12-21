@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import org.hibernate.annotations.BatchSize;
 import vn.edu.uet.cinema.business.booking.BookedSeat;
 import vn.edu.uet.cinema.business.booking.Booking;
 import vn.edu.uet.cinema.business.booking.BookingStatus;
@@ -38,6 +39,7 @@ class BookingEntity {
 	private Instant expiresAt;
 	@ElementCollection
 	@CollectionTable(name = "booked_seat", joinColumns = @JoinColumn(name = "booking_id"))
+	@BatchSize(size = 50)
 	private List<BookedSeatEmbeddable> seats = new ArrayList<>();
 
 	protected BookingEntity() {
