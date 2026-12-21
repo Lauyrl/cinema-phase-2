@@ -76,6 +76,49 @@ class AuthenticationApiTest {
 	}
 
 	@Test
+	void resendVerificationRotatesTokenAndHidesAccountExistence() throws Exception {
+		String email = "resend-" + java.util.UUID.randomUUID() + "@example.com";
+		register(email).andExpect(status().isCreated());
+		String initialHash = accountRepo.findByEmail(email).orElseThrow().verificationTokenHash();
+		assertThat(initialHash).isNotBlank();
+
+		mvc.perform(post("/api/auth/resend-verification").with(clientIp())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"" + email + "\"}"))
+			.andExpect(status().isNoContent());
+
+		String rotatedHash = accountRepo.findByEmail(email).orElseThrow().verificationTokenHash();
+		assertThat(rotatedHash).isNotBlank().isNotEqualTo(initialHash);
+
+		// Unknown and invalid requests
+		mvc.perform(post("/api/auth/resend-verification").with(clientIp())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"nobody-" + java.util.UUID.randomUUID() + "@example.com\"}"))
+			.andExpect(status().isNoContent());
+		mvc.perform(post("/api/auth/resend-verification").with(clientIp())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"not-an-email\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+		// Already verified returns 204 and keeps email verified without issuing a new token
+		EmailVerificationTokenGenerator generator = new EmailVerificationTokenGenerator();
+		String knownToken = generator.generate();
+		Account acc = accountRepo.findByEmail(email).orElseThrow();
+		accountRepo.save(new Account(acc.id(), acc.email(), acc.passwordHash(), acc.fullName(), acc.role(),
+			false, generator.hash(knownToken), Instant.now().plusSeconds(300)));
+		mvc.perform(get("/api/auth/verify").param("token", knownToken)).andExpect(status().isNoContent());
+
+		mvc.perform(post("/api/auth/resend-verification").with(clientIp())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"" + email + "\"}"))
+			.andExpect(status().isNoContent());
+		Account verified = accountRepo.findByEmail(email).orElseThrow();
+		assertThat(verified.emailVerified()).isTrue();
+		assertThat(verified.verificationTokenHash()).isNull();
+	}
+
+	@Test
 	void protectedEndpointsRequireAValidToken() throws Exception {
 		mvc.perform(get("/api/me"))
 			.andExpect(status().isUnauthorized())

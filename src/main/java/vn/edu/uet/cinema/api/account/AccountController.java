@@ -135,6 +135,14 @@ accounts.verifyEmail(token);
 return ResponseEntity.noContent().build();
 }
 
+@PostMapping("/api/auth/resend-verification")
+@Operation(summary = "Resend email verification", description = "Issues a fresh verification token for an unverified "
++ "account. Always returns 204 for valid emails regardless of whether the account exists or is already verified.")
+@ResponseStatus(HttpStatus.NO_CONTENT)
+void resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+accounts.resendVerification(request.email());
+}
+
 // BCrypt only reads the first 72 bytes of a password.
 @Schema(name = "RegisterRequest")
 record RegisterRequest(@NotBlank(message = "Email is required") @Email(message = "Email must be valid")
@@ -147,6 +155,13 @@ example = "alice@example.com") String email,
 example = "correctHorseBatteryStaple") String password,
 @NotBlank(message = "Full name is required") @Size(max = 255, message = "Full name is not allowed")
 @Schema(description = "Customer's nonblank full name.", minLength = 1, example = "Alice Nguyen") String fullName) {
+}
+
+@Schema(name = "ResendVerificationRequest")
+record ResendVerificationRequest(@NotBlank(message = "Email is required") @Email(message = "Email must be valid")
+@Size(max = 255, message = "Email is not allowed")
+@Schema(description = "Registered email address awaiting verification.", minLength = 1,
+example = "alice@example.com") String email) {
 }
 
 @Schema(name = "ChangePasswordRequest")

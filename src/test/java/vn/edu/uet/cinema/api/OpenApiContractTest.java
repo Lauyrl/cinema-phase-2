@@ -52,6 +52,7 @@ class OpenApiContractTest {
 	private static final Map<String, String> SUCCESS_RESPONSES = Map.ofEntries(
 		Map.entry("POST /api/auth/register", "201"),
 		Map.entry("GET /api/auth/verify", "204"),
+		Map.entry("POST /api/auth/resend-verification", "204"),
 		Map.entry("POST /api/auth/logout", "204"),
 		Map.entry("POST /api/auth/logout-all", "204"),
 Map.entry("POST /api/me/password", "204"),
@@ -70,6 +71,7 @@ Map.entry("POST /api/admin/admins", "201"),
 		Map.entry("POST /api/auth/register", Set.of("400", "401", "409")),
 		Map.entry("POST /api/auth/login", Set.of("400", "401")),
 		Map.entry("GET /api/auth/verify", Set.of("400")),
+		Map.entry("POST /api/auth/resend-verification", Set.of("400", "401")),
 		Map.entry("POST /api/auth/refresh", Set.of("400", "401")),
 		Map.entry("POST /api/auth/logout", Set.of("400", "401")),
 		Map.entry("POST /api/auth/logout-all", Set.of("401")),
@@ -148,9 +150,9 @@ Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 		Map<String, Object> validationProblem = map(schemas.get("ValidationProblem"));
 		Map<String, Object> properties = map(validationProblem.get("properties"));
 
-		assertThat(ERROR_MATRIX).hasSize(39);
+		assertThat(ERROR_MATRIX).hasSize(40);
 		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
-			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(39);
+			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(40);
 		assertThat(api.get("security")).isNull();
 		assertThat(properties).containsKeys("type", "title", "status", "detail", "instance", "errors", "seatIds");
 		assertThat(new HashSet<>((List<?>) validationProblem.get("required")))
@@ -212,6 +214,7 @@ Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 		assertSecurityProblemExamples(responses);
 
 		assertRequestExamples(schemas, "RegisterRequest", "email", "password", "fullName");
+		assertRequestExamples(schemas, "ResendVerificationRequest", "email");
 		assertRequestExamples(schemas, "LoginRequest", "email", "password");
 		assertRequestExamples(schemas, "CinemaRequest", "name", "address");
 		assertRequestExamples(schemas, "AuditoriumRequest", "name", "rows", "seatsPerRow", "vipRows", "coupleRows");
@@ -228,11 +231,13 @@ Map.entry("POST /api/admin/admins", Set.of("400", "401", "403", "409")));
 				assertThat(password).doesNotContainKey("maxLength").containsKey("example");
 			});
 		assertNoStorageCeilings(schemas, "RegisterRequest", "email", "fullName");
+		assertNoStorageCeilings(schemas, "ResendVerificationRequest", "email");
 		assertNoStorageCeilings(schemas, "RegisterRequest", "password");
 		assertNoStorageCeilings(schemas, "CinemaRequest", "name", "address");
 		assertNoStorageCeilings(schemas, "AuditoriumRequest", "name");
 		assertNoStorageCeilings(schemas, "MovieRequest", "title", "genre", "description", "posterUrl");
 		assertProperty(schemas, "RegisterRequest", "email", "minLength", 1);
+		assertProperty(schemas, "ResendVerificationRequest", "email", "minLength", 1);
 		assertProperty(schemas, "RegisterRequest", "fullName", "minLength", 1);
 		assertProperty(schemas, "CinemaRequest", "name", "minLength", 1);
 		assertProperty(schemas, "AuditoriumRequest", "name", "minLength", 1);
