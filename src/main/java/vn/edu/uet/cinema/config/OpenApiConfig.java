@@ -41,6 +41,7 @@ public class OpenApiConfig {
             Map.entry("POST /api/auth/register", Set.of("400", "401", "409")),
             Map.entry("POST /api/auth/login", Set.of("400", "401")),
             Map.entry("GET /api/auth/verify", Set.of("400")),
+            Map.entry("POST /api/auth/resend-verification", Set.of("400", "401")),
             Map.entry("POST /api/auth/refresh", Set.of("400", "401")),
             Map.entry("POST /api/auth/logout", Set.of("400", "401")),
             Map.entry("POST /api/auth/logout-all", Set.of("401")),
@@ -111,6 +112,7 @@ public class OpenApiConfig {
         }
         Map<String, Set<String>> nonblankFields = Map.of(
                 "RegisterRequest", Set.of("email", "fullName"),
+                "ResendVerificationRequest", Set.of("email"),
                 "ChangePasswordRequest", Set.of("currentPassword"),
                 "CreateAdminRequest", Set.of("email", "fullName"),
                 "LoginRequest", Set.of("email", "password"),
@@ -314,6 +316,7 @@ public class OpenApiConfig {
     private static void hideStorageLimits(OpenAPI openApi) {
         Map<String, Set<String>> storageLimits = Map.of(
                 "RegisterRequest", Set.of("email", "password", "fullName"),
+                "ResendVerificationRequest", Set.of("email"),
                 "CinemaRequest", Set.of("name"),
                 "AuditoriumRequest", Set.of("name"),
                 "MovieRequest", Set.of("title", "genre"));

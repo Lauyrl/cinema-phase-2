@@ -97,6 +97,26 @@ class RateLimitApiTest {
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 	}
 
+	@Test
+	void resendVerificationRateLimitsPerIpAfterFiveRequests() throws Exception {
+		String body = "{\"email\":\"nobody@example.com\"}";
+		for (int i = 0; i < 5; i++) {
+			mvc.perform(post("/api/auth/resend-verification").with(req -> {
+					req.setRemoteAddr("198.51.100.40");
+					return req;
+				}).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isNoContent());
+		}
+
+		mvc.perform(post("/api/auth/resend-verification").with(req -> {
+				req.setRemoteAddr("198.51.100.40");
+				return req;
+			}).contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isTooManyRequests())
+			.andExpect(header().string("Retry-After", "60"))
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+	}
+
 	private String registerAndLogin(String email, String ip) throws Exception {
 		mvc.perform(post("/api/auth/register").with(req -> {
 				req.setRemoteAddr(ip);

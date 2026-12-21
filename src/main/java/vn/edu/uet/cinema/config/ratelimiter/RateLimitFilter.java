@@ -20,6 +20,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Policy LOGIN_IP_POLICY = 
         new Policy("login-ip", 10, Duration.ofMinutes(1));
+    private static final Policy RESEND_VERIFICATION_IP_POLICY =
+        new Policy("resend-verification-ip", 5, Duration.ofMinutes(1));
     private static final Policy DEFAULT_IP_POLICY = 
         new Policy("api-ip", 120, Duration.ofMinutes(1));
     private static final Policy DEFAULT_ACCOUNT_POLICY =
@@ -52,9 +54,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // Rate limit flag
         boolean allowed;
         
-        // =============== Login requests rate limit
+        // =============== Login / resend-verification requests rate limit
         if (method.equals("POST") && path.equals("/api/auth/login")) {
             allowed = rateLimiter.allow(LOGIN_IP_POLICY, ip);
+        } else if (method.equals("POST") && path.equals("/api/auth/resend-verification")) {
+            allowed = rateLimiter.allow(RESEND_VERIFICATION_IP_POLICY, ip);
         } else {
             allowed = rateLimiter.allow(DEFAULT_IP_POLICY, ip);
         }

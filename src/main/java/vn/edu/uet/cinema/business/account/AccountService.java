@@ -11,13 +11,22 @@ public class AccountService {
 
 private final AccountRepository accounts;
 private final PasswordHasher passwordHasher;
+private final VerificationEmailSender verificationEmailSender;
 /** Checked against when the email is unknown, so both failure paths cost one hash comparison. */
 private final String dummyHash;
 private final EmailVerificationTokenGenerator emailVerificationTokenGenerator = new EmailVerificationTokenGenerator();
 
 public AccountService(AccountRepository accounts, PasswordHasher passwordHasher) {
+this(accounts, passwordHasher, VerificationEmailSender.NOOP);
+}
+
+public AccountService(AccountRepository accounts, PasswordHasher passwordHasher,
+VerificationEmailSender verificationEmailSender) {
 this.accounts = accounts;
 this.passwordHasher = passwordHasher;
+this.verificationEmailSender = verificationEmailSender == null
+? VerificationEmailSender.NOOP
+: verificationEmailSender;
 this.dummyHash = passwordHasher.hash("not-a-real-password");
 }
 
@@ -32,14 +41,32 @@ String token = emailVerificationTokenGenerator.generate();
 String tokenHash = emailVerificationTokenGenerator.hash(token);
 Instant expiresAt = emailVerificationTokenGenerator.expirationTime();
 
-System.out.println("========== EMAIL VERIFICATION ==========");
-System.out.println("To: " + normalizedEmail);
-System.out.println("http://localhost:8080/api/auth/verify?token=" + token);
-
-return accounts.save(new Account(
+Account saved = accounts.save(new Account(
 UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password), fullName.strip(), Role.CUSTOMER,
 false, tokenHash, expiresAt
 ));
+verificationEmailSender.sendVerificationEmail(saved.email(), token, expiresAt);
+return saved;
+}
+
+/** Issues a new verification token for an unverified account; silently ignores unknown or verified emails. */
+public void resendVerification(String email) {
+String normalizedEmail = normalize(email);
+Optional<Account> found = accounts.findByEmail(normalizedEmail);
+if (found.isEmpty() || found.get().emailVerified()) {
+return;
+}
+
+Account account = found.get();
+String token = emailVerificationTokenGenerator.generate();
+String tokenHash = emailVerificationTokenGenerator.hash(token);
+Instant expiresAt = emailVerificationTokenGenerator.expirationTime();
+
+Account saved = accounts.save(new Account(
+account.id(), account.email(), account.passwordHash(), account.fullName(), account.role(),
+false, tokenHash, expiresAt
+));
+verificationEmailSender.sendVerificationEmail(saved.email(), token, expiresAt);
 }
 
 /**

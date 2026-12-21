@@ -25,6 +25,14 @@ spring:
 # without the last two the app refuses to start, without DB_PASSWORD it fails to connect to the database.
 # docker-compose.yml (via .env) and the tests supply them.
 app:
+  base-url: ${APP_BASE_URL:http://localhost:8080}
+  auth:
+    log-verification-token: ${LOG_VERIFICATION_TOKEN:false}
+  housekeeping:
+    enabled: ${HOUSEKEEPING_ENABLED:true}
+    fixed-delay: ${HOUSEKEEPING_FIXED_DELAY:PT5M}
+    refresh-token-retention: ${HOUSEKEEPING_REFRESH_TOKEN_RETENTION:P1D}
+    lapsed-hold-grace: ${HOUSEKEEPING_LAPSED_HOLD_GRACE:PT5M}
   admin:
     email: ${ADMIN_EMAIL:admin@cinema.local}
     password: ${ADMIN_PASSWORD}

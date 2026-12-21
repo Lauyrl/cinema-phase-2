@@ -353,4 +353,10 @@ class JpaBookingRepository implements BookingRepository {
         public boolean deletePending(UUID id) {
                 return jpa.deletePending(id) == 1;
         }
+
+        @Override
+        @Transactional
+        public int deleteLapsedHoldsBefore(Instant cutoff) {
+                return jpa.deleteLapsedHoldsBefore(cutoff);
+        }
 }

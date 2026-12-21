@@ -137,6 +137,11 @@ public class BookingService {
                 throw new ConflictException("Booking is " + status + ", only a Pending Booking can be abandoned");
         }
 
+        /** Deletes Pending Bookings whose Hold expired at or before {@code cutoff}. */
+        public int purgeLapsedHolds(Instant cutoff) {
+                return bookings.deleteLapsedHoldsBefore(cutoff);
+        }
+
         private static String classifyConflict(ConflictException e) {
                 String message = e.getMessage();
                 if (message == null) {

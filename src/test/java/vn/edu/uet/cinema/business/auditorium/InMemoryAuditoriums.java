@@ -12,8 +12,11 @@ public class InMemoryAuditoriums implements AuditoriumRepository {
 	private final Map<UUID, Auditorium> rows = new LinkedHashMap<>();
 
 	@Override
-	public List<Auditorium> findByCinemaId(UUID cinemaId) {
-		return rows.values().stream().filter(a -> a.cinemaId().equals(cinemaId)).toList();
+	public List<AuditoriumSummary> findSummariesByCinemaId(UUID cinemaId) {
+		return rows.values().stream()
+			.filter(a -> a.cinemaId().equals(cinemaId))
+			.map(a -> new AuditoriumSummary(a.id(), a.cinemaId(), a.name(), a.rows(), a.seatsPerRow()))
+			.toList();
 	}
 
 	@Override
@@ -23,12 +26,12 @@ public class InMemoryAuditoriums implements AuditoriumRepository {
 
 	@Override
 	public boolean existsByCinemaId(UUID cinemaId) {
-		return !findByCinemaId(cinemaId).isEmpty();
+		return rows.values().stream().anyMatch(a -> a.cinemaId().equals(cinemaId));
 	}
 
 	@Override
 	public boolean existsByCinemaIdAndName(UUID cinemaId, String name) {
-		return findByCinemaId(cinemaId).stream().anyMatch(a -> a.name().equals(name));
+		return rows.values().stream().anyMatch(a -> a.cinemaId().equals(cinemaId) && a.name().equals(name));
 	}
 
 	@Override

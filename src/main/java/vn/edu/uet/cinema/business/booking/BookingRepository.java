@@ -34,4 +34,7 @@ public interface BookingRepository {
 
         /** Deletes the Booking if it is Pending; false otherwise. */
         boolean deletePending(UUID id);
+
+        /** Deletes Pending Bookings whose Hold expired at or before {@code cutoff}; returns number removed. */
+        int deleteLapsedHoldsBefore(Instant cutoff);
 }

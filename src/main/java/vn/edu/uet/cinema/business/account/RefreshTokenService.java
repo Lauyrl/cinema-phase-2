@@ -86,6 +86,11 @@ public class RefreshTokenService {
 		tokens.revokeAllByAccount(accountId, now);
 	}
 
+	/** Deletes refresh tokens that expired before {@code cutoff}. */
+	public int purgeExpired(Instant cutoff) {
+		return tokens.deleteExpiredBefore(cutoff);
+	}
+
 	public Duration ttl() {
 		return ttl;
 	}

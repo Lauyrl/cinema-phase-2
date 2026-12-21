@@ -29,9 +29,9 @@ public class AuditoriumService {
 			SeatLayout.generate(rows, seatsPerRow, vipRows, coupleRows)));
 	}
 
-	public List<Auditorium> list(UUID cinemaId) {
+	public List<AuditoriumSummary> list(UUID cinemaId) {
 		cinemas.get(cinemaId);
-		return auditoriums.findByCinemaId(cinemaId);
+		return auditoriums.findSummariesByCinemaId(cinemaId);
 	}
 
 	public Auditorium get(UUID id) {
