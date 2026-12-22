@@ -41,3 +41,5 @@ loadtest/results/
 
 ### Archify diagrams ###
 .archify/
+
+loadtest/__pycache__/*
