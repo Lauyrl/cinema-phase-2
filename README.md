@@ -319,20 +319,27 @@ GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs on pull requests and 
 
 ## Known issues
 
-Phase 1 deliberately stops short of these; phase 2 reruns the [load test](docs/loadtest-baseline.md) to measure each change.
+Phase 1 left these ten gaps open. Phase 2 addresses each one below; [`docs/phase2-improvements.md`](docs/phase2-improvements.md) covers the implementation details and design patterns, and [`docs/loadtest-phase2/compare.md`](docs/loadtest-phase2/compare.md) compares the rerun load test against the [baseline](docs/loadtest-baseline.md).
 
-| Issue | Severity | Impact | Phase 2 direction |
+| Issue | Severity | Impact | Phase 2 resolution |
 |---|---|---|---|
-| Seat hoarding | High | Many free accounts can together keep a Showtime's Seats held without paying | Addressed in Phase 2: email verification required before holding seats (`GET /api/auth/verify`) and dedicated hold rate limit (`hold-ip`) |
-| Simulated payment | High | No gateway: payments can't fail and refunds move no money | Addressed in Phase 2: pluggable `PaymentGateway` (`MOCK` sync with failure simulation & `VNPAY` Sandbox async + HMAC-SHA512 IPN/Return), `Idempotency-Key` enforcement, automatic compensating refunds, and `payment_refund` transactional outbox with `SKIP LOCKED` ([ADR 0011](docs/adr/0011-pluggable-payment-gateway-and-refund-outbox.vi.md)) |
-| Tokens can't be revoked | High | A leaked token works for its full hour; no logout | Addressed in Phase 2: short-lived access tokens (`15m`) + revocable refresh tokens with rotation & reuse detection (`POST /api/auth/refresh`, `/logout`, `/logout-all`, [ADR 0009](docs/adr/0009-short-lived-access-token-and-revocable-refresh-token.vi.md)) |
-| No rate limiting | High | Login can be brute-forced and endpoints flooded | Addressed in Phase 2: Bucket4j + Caffeine token-bucket `RateLimitFilter` per IP (`login-ip`, `hold-ip`, `api-ip`) and per account (`api-account`) |
-| One Admin | Medium | The Admin comes from env vars; no audit; rotating the password needs a restart | Addressed in Phase 2: multi-admin management (`GET/POST /api/admin/admins`), runtime password change (`POST /api/me/password`), and audit logs (`GET /api/admin/audit-logs`) |
-| Seat contention settled by the database alone | Medium | Under contention the service holds 200-400 it/s, and most database time goes to reading which Seats are taken | Addressed in Phase 2 (`feat/seat-contention-optimization`): added `V11` booking/seat indexes, targeted `findTakenSeatIds` & fast-path checks, split lapsed-hold deletes, and pluggable `UNIQUE_CONSTRAINT` / `PESSIMISTIC_LOCK` / `OPTIMISTIC_LOCK` / `BOOKING_QUEUE` strategies ([ADR 0008](docs/adr/0008-seat-contention-optimizations-and-pluggable-strategies.md)) |
-| Seat layouts re-read every request | Medium | The most expensive browse query, though a layout never changes | Addressed in Phase 2 (`feat/seat-contention-optimization`): bounded in-memory layout cache in `JpaAuditoriumRepository` |
-| Single instance | Medium | No failover or horizontal scaling; CI publishes an image but nothing deploys it | Addressed in Phase 2: stateless `app-1` & `app-2` behind Nginx load balancer (`least_conn`, passive failover, graceful shutdown) in `docker-compose.yml` ([ADR 0010](docs/adr/0010-multi-instance-and-load-balancer.vi.md)) |
-| Thin observability | Low | Health and metrics only | Addressed in Phase 2 (`feat/observability`): ECS JSON logs, `X-Request-Id` correlation, Prometheus + custom booking/payment metrics, OpenTelemetry tracing (Tempo), Grafana dashboard, and alert rules |
-| No pagination | Low | `GET /movies`, `/cinemas` and `/bookings` return every row | Addressed in Phase 2: `page` and `size` parameters via `PageResponse` across catalogue, booking, and admin list endpoints |
+| Seat hoarding | High | Many free accounts can together keep a Showtime's Seats held without paying | Customers must verify their email before holding Seats, with a resend option, redacted verification logs, and per-IP rate limiting on seat holds |
+| Simulated payment | High | No gateway: payments can't fail and refunds move no money | Pluggable payment gateway supporting a synchronous mock mode (with failure simulation) and asynchronous VNPay Sandbox checkout signed with HMAC-SHA512, safe retry handling via idempotency keys (including retries after failure when no key is sent), automatic compensating refunds, and a background refund outbox that skips already-locked rows ([ADR 0011](docs/adr/0011-pluggable-payment-gateway-and-refund-outbox.md)). Video demo VNPay: [Demo VNPay](https://drive.google.com/file/d/1yv0QEOJ0SxXm4ONJZioEf-StPI_e-Qs-/view?usp=sharing) |
+| Tokens can't be revoked | High | A leaked token works for its full hour; no logout | 15-minute stateless access tokens paired with hashed refresh tokens that rotate on each use, revoke the whole login chain if reused, and support single-device or all-device logout ([ADR 0009](docs/adr/0009-short-lived-access-token-and-revocable-refresh-token.md)) |
+| No rate limiting | High | Login can be brute-forced and endpoints flooded | In-memory token-bucket rate limiter (Bucket4j and Caffeine) with stricter per-IP limits for login, verification resends, and seat holds, plus general per-IP and per-account limits using real client IPs forwarded by Nginx |
+| One Admin | Medium | The Admin comes from env vars; no audit; rotating the password needs a restart | Startup creates a default Admin only when no Admin exists yet; Admins can list or create other Admins, rotate passwords at runtime (revoking active sessions), and review an Admin audit log |
+| Seat contention settled by the database alone | Medium | Under contention the service holds 200-400 it/s, and most database time goes to reading which Seats are taken | Added targeted booking and seat indexes, a pre-transaction occupancy check limited to requested Seats, split cleanup of expired Holds, and four configurable concurrency strategies defaulting to PostgreSQL advisory locks ([ADR 0008](docs/adr/0008-seat-contention-optimizations-and-pluggable-strategies.md)) |
+| Seat layouts re-read every request | Medium | The most expensive browse query, though a layout never changes | Bounded in-memory Caffeine cache for immutable Auditorium layouts that opens a read-only database transaction only on a cache miss |
+| Single instance | Medium | No failover or horizontal scaling; CI publishes an image but nothing deploys it | Two stateless application instances behind an Nginx load balancer using least-connections routing, passive failover, and graceful shutdown ([ADR 0010](docs/adr/0010-multi-instance-and-load-balancer.md)) |
+| Thin observability | Low | Health and metrics only | Structured ECS JSON logs with request and user ID correlation, Prometheus metrics covering bookings, contention, payments, and refunds, OpenTelemetry tracing via Tempo, a Grafana dashboard, and seven alert rules |
+| No pagination | Low | `GET /movies`, `/cinemas` and `/bookings` return every row | 1-based page number and page size parameters across movie, cinema, booking, audit log, and Admin list endpoints |
+
+### Additional Phase 2 improvements
+
+- A scheduled cleanup job runs every 5 minutes, coordinated across instances by a PostgreSQL advisory lock, to remove expired refresh tokens and abandoned Holds with supporting database indexes.
+- Eliminated N+1 queries by fetching auditorium summaries without loading seats in one query and batch-loading booked seats for customer booking lists; added lookup indexes for movie-filtered showtime listings and verification tokens.
+- Hardened Nginx by blocking external access to Actuator endpoints except health checks, enabling gzip compression, and adding security headers that block MIME sniffing, framing, and referrer leaks; enabled native forwarded-header handling and made Compose host ports configurable via environment variables.
+- Rerun Kaggle load tests raised `contention` to 600-800 it/s (1.5x-4x), `race` to 600 it/s (2x-3x), and `book` to 75 it/s; the seat layout query dropped out of the top SQL list.
 
 ## Documentation
 
@@ -342,8 +349,10 @@ Phase 1 deliberately stops short of these; phase 2 reruns the [load test](docs/l
 | [`docs/openapi.json`](docs/openapi.json) | OpenAPI 3.1 specification of every endpoint, request, response and error |
 | [`docs/booking-walkthrough.md`](docs/booking-walkthrough.md) | Step-by-step booking demo in Swagger UI or with `curl` |
 | [`docs/development.md`](docs/development.md) | Running without Compose, configuration, project layout |
+| [`docs/phase2-improvements.md`](docs/phase2-improvements.md) | Detailed breakdown of the Phase 2 fixes, extra improvements, and design patterns |
 | [`docs/adr/`](docs/adr/) | Architecture decisions and why they were made |
-| [`docs/loadtest-baseline.md`](docs/loadtest-baseline.md) | Accepted Kaggle load-test results |
+| [`docs/loadtest-baseline.md`](docs/loadtest-baseline.md) | Accepted Kaggle load-test results (Phase 1 baseline) |
+| [`docs/loadtest-phase2/compare.md`](docs/loadtest-phase2/compare.md) | Phase 2 vs baseline k6 load-test comparison |
 | [`loadtest/README.md`](loadtest/README.md) | Load-test scenarios, seed data, and how to run them locally or on Kaggle |
 
 ## License

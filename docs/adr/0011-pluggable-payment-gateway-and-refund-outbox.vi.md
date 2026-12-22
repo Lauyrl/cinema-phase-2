@@ -1,45 +1,36 @@
-# ADR 0011: Cổng thanh toán Pluggable (Mock + VNPay Sandbox), Idempotency và Refund Outbox
+# ADR 0011: Cổng thanh toán Pluggable (Mock và VNPay Sandbox), Idempotency và Refund Outbox
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-18
-- **Liên quan:** Vấn đề #2 (Thanh toán giả lập), [ADR 0001](0001-framework-free-business-layer.vi.md), [ADR 0004](0004-seat-contention-via-unique-constraint-and-lazy-holds.vi.md), [ADR 0005](0005-showtime-cancellation-in-one-adapter-transaction.vi.md), [ADR 0010](0010-multi-instance-and-load-balancer.vi.md)
+[English](0011-pluggable-payment-gateway-and-refund-outbox.md) | Tiếng Việt
 
----
+- Trạng thái: Accepted
+- Ngày: 2026-12-18
+- Liên quan: Vấn đề #2 (Thanh toán giả lập), [ADR 0001](0001-framework-free-business-layer.vi.md), [ADR 0004](0004-seat-contention-via-unique-constraint-and-lazy-holds.vi.md), [ADR 0005](0005-showtime-cancellation-in-one-adapter-transaction.vi.md), [ADR 0010](0010-multi-instance-and-load-balancer.vi.md)
 
-## 1. Bối cảnh & Vấn đề
+## Bối cảnh
 
-Ở Phase 1, `POST /api/bookings/{id}/payment` chỉ cập nhật thẳng trạng thái đơn đặt vé từ `PENDING` sang `CONFIRMED` trong database:
-- Không có giao dịch thanh toán, không thể mô phỏng lỗi từ chối thẻ hoặc kiểm soát retry bằng `Idempotency-Key`.
-- Không tích hợp được cổng thanh toán thật (VNPay Sandbox).
-- Khi Admin hủy suất chiếu ([ADR 0005](0005-showtime-cancellation-in-one-adapter-transaction.vi.md)), trạng thái đơn chỉ chuyển thành `REFUNDED` trong DB mà không có cơ chế hoàn tiền thực tế tới cổng thanh toán.
-- Ngược lại, nếu gọi HTTP sang cổng thanh toán trực tiếp trong transaction hủy suất chiếu hoặc khi giữ lock DB sẽ làm cạn kiệt HikariCP connection pool và phá vỡ tính nguyên tử.
+Ở Phase 1, `POST /api/bookings/{id}/payment` cập nhật thẳng đơn đặt vé từ `PENDING` sang `CONFIRMED` trong database:
 
----
+- Không có sổ cái giao dịch thanh toán, không mô phỏng được lỗi từ chối thẻ và không có khóa chống trùng khi người dùng gửi lại request.
+- Chưa tích hợp cổng thanh toán thực tế (như VNPay Sandbox).
+- Khi Admin hủy suất chiếu ([ADR 0005](0005-showtime-cancellation-in-one-adapter-transaction.vi.md)), trạng thái đơn chỉ chuyển thành `REFUNDED` trong database mà không gọi sang cổng thanh toán để hoàn tiền thật.
+- Gọi HTTP sang cổng thanh toán ngay bên trong transaction hủy suất chiếu hoặc khi đang giữ khóa dòng sẽ nhanh chóng làm cạn HikariCP connection pool và phá vỡ tính nguyên tử.
 
-## 2. Quyết định kiến trúc
+## Quyết định kiến trúc
 
-Áp dụng mô hình **Hybrid Pluggable Payment Gateway** kết hợp **Idempotency** và **Transactional Outbox cho hoàn tiền**:
+Áp dụng kiến trúc cổng thanh toán cắm rút được (pluggable) kết hợp khóa chống trùng (idempotency key) và transactional outbox cho hoàn tiền bất đồng bộ:
 
-1. **Tách Port/Adapter tuân thủ ADR 0001:**
-   - Lớp `business.payment` thuần JDK định nghĩa `PaymentGateway`, `VnPayCallbackVerifier`, `PaymentRepository`, `PaymentRefundRepository`, và `PaymentService`.
-   - Hai adapter ở lớp `config.payment`:
-     - `MockPaymentGateway` (`PAYMENT_PROVIDER=MOCK`, mặc định cho CI/Testcontainers/k6): xử lý đồng bộ, giữ nguyên tương thích 100% với kịch bản load test `loadtest/k6/book.js`, đồng thời hỗ trợ `simulationToken` (`DECLINED`, `INSUFFICIENT_FUNDS`, `GATEWAY_ERROR`) trả về HTTP `402 Payment Required` (RFC 9457).
-     - `VnPayPaymentGateway` (`PAYMENT_PROVIDER=VNPAY`): sinh URL thanh toán VNPay 2.1.0 có chữ ký `HMAC-SHA512` và `vnp_ExpireDate` khớp với `booking.expiresAt()`, trả về `202 Accepted` kèm `paymentUrl`.
-2. **Xác thực bất đồng bộ qua IPN & Return URL:**
-   - `GET /api/payments/vnpay/ipn`: xác thực chữ ký `HMAC-SHA512`, kiểm tra số tiền (`vnp_Amount == amount * 100`), xử lý idempotent (`RspCode: 00 / 01 / 02 / 04 / 97`), xác nhận đơn và lưu `vnp_TransactionNo`, `vnp_PayDate` phục vụ hoàn tiền.
-   - `GET /api/payments/vnpay/return`: xác thực chữ ký để hiển thị kết quả cho trình duyệt (không tự ý chốt đơn thay IPN).
-   - Khi IPN về muộn (Hold đã hết hạn hoặc suất chiếu vừa bị hủy), hệ thống tự động ghi một bản ghi **compensating refund** vào `payment_refund`.
-3. **Sổ cái thanh toán tách khỏi vòng đời xóa Pending Booking (ADR 0004):**
-   - Bảng `payment_transaction` và `payment_refund` (`V14__create_payment_tables.sql`) lưu `booking_id` dạng tham chiếu logic (không gắn FK `ON DELETE CASCADE/RESTRICT` vào `booking`) để lịch sử tài chính tồn tại độc lập với việc xóa Hold hết hạn.
-   - Cột `idempotency_key` có ràng buộc `UNIQUE` ở DB đảm bảo cả retry đồng thời lẫn retry tuần tự trên nhiều instance (`app-1`, `app-2`) không bao giờ thu tiền trùng.
-4. **Hoàn tiền bất đồng bộ bằng Transactional Outbox + `SKIP LOCKED`:**
-   - Khi Admin hủy suất chiếu trong `JpaShowtimeRepository.cancel(...)`, cùng 1 transaction đánh dấu `REFUNDED` sẽ `INSERT ... ON CONFLICT DO NOTHING` vào bảng `payment_refund` với `idempotency_key = 'refund:showtime-cancel:' || booking_id`.
-   - `RefundOutboxWorker` trên các instance dùng `SELECT ... FOR UPDATE SKIP LOCKED` để nhận lô refund tới hạn với lease time và retry theo exponential backoff (tối đa `maxAttempts`, sau đó đánh dấu `FAILED` và bắn alert Prometheus `PaymentRefundFailed`).
+1. Tách port và adapter theo ADR 0001. Tầng `business.payment` thuần JDK định nghĩa `PaymentService` cùng các interface cho cổng thanh toán, xác minh chữ ký callback VNPay, lưu trữ giao dịch và lưu trữ hoàn tiền. Tầng `config.payment` cung cấp hai adapter:
+   - `MockPaymentGateway` (bật khi `PAYMENT_PROVIDER=MOCK`, mặc định cho CI, Testcontainers và k6) xử lý đồng bộ để giữ tương thích với kịch bản load test `loadtest/k6/book.js` mà không cần internet. Client có thể truyền mã mô phỏng để thử các tình huống thẻ bị từ chối, không đủ số dư hoặc lỗi cổng thanh toán; các trường hợp này trả về HTTP `402 Payment Required` theo định dạng RFC 9457 Problem Details.
+   - `VnPayPaymentGateway` (bật khi `PAYMENT_PROVIDER=VNPAY`) tạo URL thanh toán VNPay 2.1.0 có chữ ký HMAC-SHA512 và đặt hạn thanh toán của VNPay (`vnp_ExpireDate`) khớp với thời điểm hết Hold của đơn đặt vé. API khởi tạo trả về `202 Accepted` kèm URL chuyển hướng.
+2. Xác nhận thanh toán VNPay bất đồng bộ qua IPN và đường dẫn quay về (Return URL).
+   - `GET /api/payments/vnpay/ipn` (thông báo tức thì từ máy chủ VNPay) kiểm tra chữ ký HMAC-SHA512, đối chiếu số tiền VNPay gửi (`vnp_Amount`, đơn vị bằng 1/100 VND) với tổng tiền đơn đặt vé nhân 100, xử lý lặp lại an toàn theo bộ mã phản hồi chuẩn của VNPay (`00` là xác nhận thành công, `01` là không tìm thấy đơn, `02` là đơn đã xác nhận, `04` là sai số tiền, `97` là sai chữ ký), xác nhận đơn và lưu mã giao dịch cùng thời điểm thanh toán từ VNPay để phục vụ hoàn tiền về sau.
+   - `GET /api/payments/vnpay/return` xác thực chữ ký để trình duyệt hiển thị kết quả cho người dùng mà không tự ý chốt đơn thay cho IPN.
+   - Khi IPN về muộn (Hold đã hết hạn hoặc suất chiếu vừa bị hủy), hệ thống tự động ghi một yêu cầu hoàn tiền bù trừ vào bảng `payment_refund`.
+3. Tách sổ cái thanh toán khỏi vòng đời xóa đơn Pending (ADR 0004). Hai bảng `payment_transaction` và `payment_refund` (`V14__create_payment_tables.sql`) lưu mã đơn đặt vé dạng giá trị thường, không gắn khóa ngoại vào bảng `booking`, để lịch sử tài chính vẫn còn nguyên sau khi Hold hết hạn hoặc bị bỏ bị xóa đi. Ràng buộc duy nhất ở database trên cột khóa chống trùng giúp cả request song song lẫn request tuần tự giữa nhiều instance (`app-1` và `app-2`) không bao giờ thu tiền hai lần.
+4. Hoàn tiền bất đồng bộ bằng transactional outbox. Khi Admin hủy suất chiếu trong `JpaShowtimeRepository.cancel(...)`, cùng transaction đánh dấu `REFUNDED` sẽ chèn một dòng hoàn tiền chờ xử lý vào `payment_refund` cho mỗi đơn đã trả tiền (bỏ qua nếu trùng khóa chống trùng, đặt theo tiền tố hủy suất chiếu kèm mã đơn). Trên mỗi instance, `RefundOutboxWorker` lấy các khoản tới hạn bằng `SELECT ... FOR UPDATE SKIP LOCKED` kèm thời gian giữ lượt (lease) để nhiều worker không tranh nhau cùng một dòng. Khoản hoàn tiền lỗi được thử lại theo khoảng cách tăng dần cho tới giới hạn cấu hình; hết lượt thử thì chuyển sang `FAILED` và kích hoạt cảnh báo `PaymentRefundFailed` trên Prometheus.
 
----
+## Hệ quả và đánh đổi
 
-## 3. Hệ quả & Đánh đổi
-
-- Các test hiệu năng k6 và CI tiếp tục chạy ổn định với `PAYMENT_PROVIDER=MOCK` mà không bị giới hạn rate limit hay phụ thuộc internet tới VNPay Sandbox.
-- Chuyển sang VNPay Sandbox chỉ cần cấu hình `PAYMENT_PROVIDER=VNPAY`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_RETURN_URL` và mở public tunnel (Cloudflare Tunnel / ngrok / PaaS) trỏ tới `/api/payments/vnpay/ipn`.
-- Mọi thao tác mạng tới cổng thanh toán đều thực hiện **ngoài DB transaction**, bảo toàn connection pool và khóa dòng của ADR 0004/0005.
+- Kiểm thử trên CI và load test k6 tiếp tục chạy ổn định với `PAYMENT_PROVIDER=MOCK`, không chịu giới hạn tần suất hay phụ thuộc internet tới VNPay Sandbox.
+- Khi chuyển sang VNPay Sandbox chỉ cần cấu hình nhà cung cấp, mã merchant (`VNPAY_TMN_CODE`), khóa ký (`VNPAY_HASH_SECRET`), URL trả về (`VNPAY_RETURN_URL`) và mở public tunnel (như Cloudflare Tunnel, ngrok hoặc PaaS) trỏ tới `/api/payments/vnpay/ipn`.
+- Mọi thao tác gọi mạng tới cổng thanh toán đều diễn ra bên ngoài database transaction, bảo toàn HikariCP connection pool và cơ chế khóa dòng của ADR 0004 và ADR 0005.
