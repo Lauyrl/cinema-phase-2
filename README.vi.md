@@ -307,20 +307,27 @@ GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) chạy với mỗi pull re
 
 ## Vấn đề đã biết
 
-Phase 1 cố ý chưa làm những việc dưới đây; phase 2 sẽ chạy lại [load test](docs/loadtest-baseline.vi.md) để đo tác động của từng thay đổi.
+Phase 1 còn để mở 10 vấn đề dưới đây. Phase 2 đã xử lý từng mục; xem cách cài đặt và design pattern chi tiết ở [`docs/phase2-improvements.vi.md`](docs/phase2-improvements.vi.md), và kết quả chạy lại load test so với [baseline](docs/loadtest-baseline.vi.md) ở [`docs/loadtest-phase2/compare.md`](docs/loadtest-phase2/compare.md).
 
-| Vấn đề | Mức độ | Tác động | Trạng thái ở phase 2 |
+| Vấn đề | Mức độ | Tác động | Hướng giải quyết ở phase 2 |
 |---|---|---|---|
-| Giữ ghế mà không mua | Cao | Nhiều tài khoản miễn phí có thể cùng nhau giữ ghế của một suất chiếu mà không thanh toán | Đã xử lý: bắt buộc xác minh email trước khi đặt (`GET /api/auth/verify`) và rate limit riêng cho giữ ghế (`hold-ip`) |
-| Thanh toán giả lập | Cao | Chưa có cổng thanh toán: thanh toán không thể thất bại và hoàn tiền không chuyển tiền thật | Đã xử lý: `PaymentGateway` dạng pluggable (`MOCK` đồng bộ có mô phỏng lỗi & `VNPAY` Sandbox bất đồng bộ kèm IPN/Return ký HMAC-SHA512), `Idempotency-Key`, compensating refund và `payment_refund` transactional outbox dùng `SKIP LOCKED` ([ADR 0011](docs/adr/0011-pluggable-payment-gateway-and-refund-outbox.vi.md)) |
-| Không thu hồi được token | Cao | Token bị lộ vẫn dùng được hết một giờ; không có logout | Đã xử lý: access token ngắn hạn (`15m`) + refresh token thu hồi được có rotation & reuse detection ([ADR 0009](docs/adr/0009-short-lived-access-token-and-revocable-refresh-token.vi.md)) |
-| Không có rate limit | Cao | Mật khẩu có thể bị brute-force và các endpoint có thể bị làm ngập | Đã xử lý: `RateLimitFilter` dùng Bucket4j + Caffeine giới hạn theo IP (`login-ip`, `hold-ip`, `api-ip`) và theo tài khoản (`api-account`) |
-| Chỉ có một Admin | Trung bình | Admin lấy từ biến môi trường; không có audit; đổi mật khẩu phải khởi động lại | Đã xử lý: quản lý nhiều Admin (`GET/POST /api/admin/admins`), đổi mật khẩu runtime (`POST /api/me/password`) và audit log (`GET /api/admin/audit-logs`) |
-| Tranh chấp ghế chỉ do database xử lý | Trung bình | Khi có tranh chấp, service giữ được 200-400 it/s, và phần lớn thời gian database dành cho việc đọc ghế nào đã có người lấy | Đã xử lý: bổ sung index `V11`, tối ưu truy vấn ghế đã đặt & fast-path, cùng 4 chiến lược pluggable ([ADR 0008](docs/adr/0008-seat-contention-optimizations-and-pluggable-strategies.md)) |
-| Sơ đồ ghế bị đọc lại ở mỗi request | Trung bình | Truy vấn tốn nhất của browse, dù sơ đồ ghế không bao giờ đổi | Đã xử lý: cache Caffeine giới hạn kích thước & TTL trong `JpaAuditoriumRepository` |
-| Chỉ một instance | Trung bình | Không có failover hay horizontal scaling; CI publish image nhưng chưa có gì deploy nó | Đã xử lý: `app-1` & `app-2` stateless đứng sau Nginx load balancer (`least_conn`, failover, graceful shutdown) ([ADR 0010](docs/adr/0010-multi-instance-and-load-balancer.vi.md)) |
-| Observability còn mỏng | Thấp | Chỉ có health và metrics | Đã xử lý: log JSON ECS, `X-Request-Id` correlation, Prometheus + metrics đặt vé/thanh toán, OpenTelemetry (Tempo), Grafana dashboard và alert rules |
-| Không phân trang | Thấp | `GET /movies`, `/cinemas` và `/bookings` trả về mọi dòng | Đã xử lý: tham số `page` và `size` qua `PageResponse` cho danh mục, đơn đặt vé và API admin |
+| Giữ ghế mà không mua | Cao | Nhiều tài khoản miễn phí có thể cùng nhau giữ ghế của một suất chiếu mà không thanh toán | Khách hàng phải xác minh email trước khi giữ ghế, có API gửi lại mã xác minh (mặc định che token trong log) và giới hạn tần suất giữ ghế theo IP |
+| Thanh toán giả lập | Cao | Chưa có cổng thanh toán: thanh toán không thể thất bại và hoàn tiền không chuyển tiền thật | Tầng cổng thanh toán cắm rút được với chế độ giả lập đồng bộ (có mô phỏng lỗi thẻ/hết tiền) và VNPay Sandbox bất đồng bộ ký HMAC-SHA512; hỗ trợ khóa chống trùng giao dịch (vẫn cho thử lại khi lỗi nếu không gửi khóa), tự hoàn tiền bù trừ và hàng đợi hoàn tiền nền bỏ qua các dòng đang bị khóa ([ADR 0011](docs/adr/0011-pluggable-payment-gateway-and-refund-outbox.vi.md)). Video demo VNPay: [Demo VNPay](https://drive.google.com/file/d/1yv0QEOJ0SxXm4ONJZioEf-StPI_e-Qs-/view?usp=sharing) |
+| Không thu hồi được token | Cao | Token bị lộ vẫn dùng được hết một giờ; không có logout | Access token stateless sống 15 phút kết hợp refresh token lưu dạng băm SHA-256, xoay vòng sau mỗi lần làm mới, thu hồi cả chuỗi phiên đăng nhập nếu bị dùng lại và hỗ trợ đăng xuất một thiết bị hoặc toàn bộ thiết bị ([ADR 0009](docs/adr/0009-short-lived-access-token-and-revocable-refresh-token.vi.md)) |
+| Không có rate limit | Cao | Mật khẩu có thể bị brute-force và các endpoint có thể bị làm ngập | Bộ giới hạn tần suất trong bộ nhớ (Bucket4j và Caffeine) áp mức chặt hơn theo IP cho đăng nhập, gửi lại email xác minh và giữ ghế, cùng hạn mức chung theo IP và theo tài khoản, đọc đúng IP gốc do Nginx chuyển tiếp |
+| Chỉ có một Admin | Trung bình | Admin lấy từ biến môi trường; không có audit; đổi mật khẩu phải khởi động lại | Chỉ tạo Admin mặc định khi hệ thống chưa có Admin nào; cho phép xem và tạo thêm Admin, đổi mật khẩu lúc đang chạy (đồng thời thu hồi mọi phiên cũ) và tra cứu nhật ký thao tác của Admin |
+| Tranh chấp ghế chỉ do database xử lý | Trung bình | Khi có tranh chấp, service giữ được 200-400 it/s, và phần lớn thời gian database dành cho việc đọc ghế nào đã có người lấy | Bổ sung index cho đơn đang hiệu lực và bảng ghế đã đặt, kiểm tra sớm chỉ đúng các ghế được chọn trước khi mở transaction ghi, tách lệnh xóa Hold hết hạn và hỗ trợ 4 chiến lược đồng thời chọn qua cấu hình (mặc định dùng advisory lock của PostgreSQL) ([ADR 0008](docs/adr/0008-seat-contention-optimizations-and-pluggable-strategies.vi.md)) |
+| Sơ đồ ghế bị đọc lại ở mỗi request | Trung bình | Truy vấn tốn nhất của browse, dù sơ đồ ghế không bao giờ đổi | Cache Caffeine có giới hạn cho sơ đồ phòng chiếu bất biến, chỉ mở transaction chỉ đọc xuống database khi không tìm thấy trong cache |
+| Chỉ một instance | Trung bình | Không có failover hay horizontal scaling; CI publish image nhưng chưa có gì deploy nó | Hai instance stateless đứng sau load balancer Nginx dùng thuật toán ít kết nối nhất, tự chuyển hướng khi có lỗi và dừng mềm khi tắt container ([ADR 0010](docs/adr/0010-multi-instance-and-load-balancer.vi.md)) |
+| Observability còn mỏng | Thấp | Chỉ có health và metrics | Log JSON chuẩn ECS gắn mã request và mã người dùng, metric Prometheus cho đặt vé/tranh chấp/thanh toán/hoàn tiền, tracing OpenTelemetry qua Tempo, dashboard Grafana và 7 quy tắc cảnh báo |
+| Không phân trang | Thấp | `GET /movies`, `/cinemas` và `/bookings` trả về mọi dòng | Phân trang theo số trang (bắt đầu từ 1) và kích thước trang cho danh sách phim, rạp, đơn đặt vé, nhật ký thao tác và tài khoản Admin |
+
+### Cải tiến ngoài 10 vấn đề trên
+
+- Tác vụ dọn dẹp nền chạy mỗi 5 phút, phối hợp giữa nhiều instance bằng advisory lock của PostgreSQL để xóa refresh token hết hạn và các Hold quá hạn, đi kèm index hỗ trợ truy vấn xóa.
+- Khử lỗi N+1 query bằng cách lấy thông tin tóm tắt phòng chiếu trong một câu SQL không tải kèm ghế và gom lô khi đọc ghế đã đặt của danh sách đơn; đồng thời thêm index phục vụ lọc suất chiếu theo phim và tra cứu token xác minh email.
+- Gia cố Nginx bằng cách chặn truy cập từ ngoài vào các endpoint giám sát Actuator (chỉ chừa kiểm tra trạng thái sống), bật nén gzip và thêm các header bảo mật chống đoán sai kiểu nội dung, chống nhúng khung hình và ẩn nguồn điều hướng; bật đọc header chuyển tiếp của proxy và cho phép cấu hình cổng host của Compose qua biến môi trường.
+- Chạy lại load test trên Kaggle đưa `contention` lên 600-800 it/s (1.5x-4x), `race` lên 600 it/s (2x-3x), `book` lên 75 it/s; câu SQL đọc sơ đồ ghế không còn nằm trong nhóm truy vấn tốn thời gian nhất.
 
 ## Tài liệu
 
@@ -330,8 +337,10 @@ Phase 1 cố ý chưa làm những việc dưới đây; phase 2 sẽ chạy l�
 | [`docs/openapi.json`](docs/openapi.json) | Đặc tả OpenAPI 3.1 của mọi endpoint, request, response và lỗi |
 | [`docs/booking-walkthrough.vi.md`](docs/booking-walkthrough.vi.md) | Demo đặt vé từng bước trong Swagger UI hoặc bằng `curl` |
 | [`docs/development.vi.md`](docs/development.vi.md) | Chạy không cần Compose, cấu hình, cấu trúc dự án |
+| [`docs/phase2-improvements.vi.md`](docs/phase2-improvements.vi.md) | Chi tiết cách giải quyết các vấn đề ở phase 2, cải tiến bổ sung và design pattern |
 | [`docs/adr/`](docs/adr/) | Các quyết định kiến trúc và lý do (mỗi ADR có bản `.vi.md`) |
-| [`docs/loadtest-baseline.vi.md`](docs/loadtest-baseline.vi.md) | Kết quả load test trên Kaggle đã được chấp nhận |
+| [`docs/loadtest-baseline.vi.md`](docs/loadtest-baseline.vi.md) | Kết quả load test trên Kaggle đã được chấp nhận (baseline phase 1) |
+| [`docs/loadtest-phase2/compare.md`](docs/loadtest-phase2/compare.md) | So sánh kết quả load test phase 2 với baseline |
 | [`loadtest/README.vi.md`](loadtest/README.vi.md) | Các scenario load test, dữ liệu seed, cách chạy trên máy hoặc trên Kaggle |
 
 ## Giấy phép

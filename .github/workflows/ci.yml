@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths-ignore: ['docs/**', '**/*.md', 'LICENSE']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md', 'LICENSE']
 
 permissions:
   contents: read
@@ -13,21 +12,46 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
     steps:
       - uses: actions/checkout@v7
-      - run: |
+        with:
+          fetch-depth: 2
+      - name: Check for non-doc changes
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ] || ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          echo "Changed files:"
+          echo "$changed"
+          non_docs=$(printf '%s\n' "$changed" | grep -Ev '^(docs/|(.*/)?[^/]+\.md$|LICENSE$|^$)' || true)
+          if [ -z "$non_docs" ]; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "Docs-only PR detected; skipping build and tests."
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: |
           node -e 'if (+process.versions.node.split(".")[0] < 18) throw Error("Node 18+ is required")'
           python3 loadtest/test_loadtest.py
-      - uses: actions/setup-java@v6
+      - if: steps.changes.outputs.docs_only != 'true'
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
       # Unit, ArchUnit and Testcontainers integration tests (the runner has Docker).
-      - run: ./mvnw -B verify
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: ./mvnw -B verify
 
   image:
     needs: verify
+    if: needs.verify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
