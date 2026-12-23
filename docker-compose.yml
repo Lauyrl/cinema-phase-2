@@ -84,6 +84,7 @@ services:
 
   tempo:
     image: grafana/tempo:2.7.2
+    user: "0"
     profiles: ["observability"]
     command: ["-config.file=/etc/tempo.yml"]
     volumes:
@@ -101,7 +102,7 @@ services:
     volumes:
       - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
-      - ./observability/grafana/dashboards/cinema-overview.json:/etc/grafana/provisioning/dashboards/cinema-overview.json:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     ports:
       - "127.0.0.1:3000:3000"
